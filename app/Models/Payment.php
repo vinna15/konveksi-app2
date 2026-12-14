@@ -17,7 +17,6 @@ class Payment extends Model
     public const METODE_LABEL = [
         'transfer_bank' => 'Transfer Bank',
         'tunai' => 'Tunai',
-        'qris' => 'QRIS',
     ];
 
     public const STATUS_LABEL = [

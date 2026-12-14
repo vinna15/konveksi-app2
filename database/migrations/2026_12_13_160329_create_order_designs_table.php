@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('file_url', 255)->nullable();
             $table->string('link_eksternal', 255)->nullable();
             $table->text('catatan_revisi')->nullable();
-            $table->enum('status_desain', ['menunggu_review', 'minta_revisi', 'acc_final', 'kedaluwarsa'])->default('menunggu_review');
+            $table->enum('status_desain', ['menunggu_review', 'minta_revisi', 'layak_teknis', 'acc_final', 'kedaluwarsa'])->default('menunggu_review');
             $table->timestamps();
 
             $table->index(['order_id', 'tipe_file', 'versi']);

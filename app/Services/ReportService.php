@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Laporan Owner/Admin.
  * Definisi: omzet = total pembayaran berstatus valid (berdasar tanggal bayar);
- * modal bahan = biaya belanja item sumber 'belanja_konveksi' berstatus sudah_dibeli;
+ * modal bahan = biaya belanja item sumber 'belanja_konveksi' yang sudah ada pembelian (jumlah_dibeli > 0);
  * laba bersih = omzet - modal bahan.
  */
 class ReportService
@@ -110,7 +110,7 @@ class ReportService
     protected function queryBelanja(CarbonInterface $dari, CarbonInterface $sampai)
     {
         return OrderMaterial::where('sumber_bahan', 'belanja_konveksi')
-            ->where('status_pengadaan', 'sudah_dibeli')
+            ->where('jumlah_dibeli', '>', 0)
             ->whereBetween('updated_at', [$dari->copy()->startOfDay(), $sampai->copy()->endOfDay()]);
     }
 }

@@ -47,13 +47,13 @@ class DesignController extends Controller
         return back()->with('success', 'Permintaan perbaikan file dikirim ke pelanggan.');
     }
 
-    /** Makloon: "ACC File Layak". */
+    /** Makloon: "Tandai Layak Teknis" (bukan ACC final; pelanggan yang memutuskan ACC). */
     public function acc(OrderDesign $design): RedirectResponse
     {
         abort_unless($design->tipe_file === 'file_produksi_makloon', 403);
 
-        $this->service->accDesain($design);
+        $this->service->tandaiLayakTeknis($design);
 
-        return back()->with('success', 'File dinyatakan layak dan dikunci.');
+        return back()->with('success', 'File dinyatakan layak teknis. Menunggu ACC final dari pelanggan.');
     }
 }

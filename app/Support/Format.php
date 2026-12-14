@@ -23,31 +23,28 @@ class Format
 
     /**
      * Nada badge pastel (hijau = positif, merah = kritis, kuning = proses, biru = info).
-     * Group: order, payment, design, pengadaan, verifikasi, appointment
+     * Group: order, payment, design, pengadaan, verifikasi
      */
     public static function tone(string $group, ?string $value): string
     {
         $map = [
             'order' => [
                 'menunggu_desain' => 'warning', 'cek_file' => 'warning', 'revisi' => 'warning',
-                'acc_desain' => 'info', 'appointment' => 'info', 'pembuatan_sample' => 'warning',
-                'proses_produksi' => 'info', 'selesai' => 'success', 'batal' => 'danger',
+                'layak_teknis' => 'info', 'acc_desain' => 'info', 'deal' => 'info', 'pembuatan_sample' => 'warning',
+                'proses_produksi' => 'info', 'dikirim' => 'info', 'selesai' => 'success', 'batal' => 'danger',
             ],
             'payment' => [
-                'belum_bayar' => 'warning', 'dp_sebagian' => 'warning', 'dp_lunas' => 'success', 'lunas' => 'success',
+                'belum_bayar' => 'warning', 'dp_sebagian' => 'warning', 'dp_terpenuhi' => 'success', 'lunas' => 'success',
             ],
             'design' => [
-                'menunggu_review' => 'warning', 'minta_revisi' => 'warning', 'acc_final' => 'success', 'kedaluwarsa' => 'neutral',
+                'menunggu_review' => 'warning', 'minta_revisi' => 'warning', 'layak_teknis' => 'info', 'acc_final' => 'success', 'kedaluwarsa' => 'neutral',
             ],
             'pengadaan' => [
-                'perlu_dibeli' => 'warning', 'sudah_dibeli' => 'success',
-                'diterima_dari_pelanggan' => 'success', 'bahan_rusak' => 'danger',
+                'perlu_dibeli' => 'warning', 'dibeli_sebagian' => 'info', 'terpenuhi' => 'success',
+                'diterima_dari_pelanggan' => 'success',
             ],
             'verifikasi' => [
                 'menunggu_cek' => 'warning', 'valid' => 'success', 'ditolak' => 'danger',
-            ],
-            'appointment' => [
-                'menunggu_konfirmasi' => 'warning', 'dikonfirmasi' => 'info', 'reschedule' => 'warning', 'selesai' => 'success',
             ],
         ];
 

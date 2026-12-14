@@ -5,6 +5,8 @@
         </x-page-header>
     </x-slot>
 
+    @error('aksi')<div class="mb-4 rounded-lg bg-[#FEE2E2] px-4 py-3 text-sm text-[#991B1B]">{{ $message }}</div>@enderror
+
     <x-card flush>
         <form method="GET" class="flex flex-wrap items-end gap-3 border-b border-brand-line px-5 py-4">
             <div class="w-full sm:w-64"><label class="label" for="q">Cari bahan</label><input id="q" name="q" value="{{ request('q') }}" class="field" placeholder="Cotton Combed"></div>
@@ -36,6 +38,10 @@
                                 <a href="{{ route('admin.materials.edit', $m) }}" class="btn-secondary btn-sm">Ubah</a>
                                 <form method="POST" action="{{ route('admin.materials.toggle', $m) }}" class="inline">@csrf @method('PATCH')
                                     <button class="btn-secondary btn-sm">{{ $m->status_aktif ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+                                </form>
+                                <form method="POST" action="{{ route('admin.materials.destroy', $m) }}" class="inline"
+                                      onsubmit="return confirm('Hapus bahan {{ $m->nama_bahan }} dari katalog? Tindakan ini tidak dapat dibatalkan.')">@csrf @method('DELETE')
+                                    <button class="btn-secondary btn-sm text-red-700">Hapus</button>
                                 </form>
                             </td>
                         </tr>

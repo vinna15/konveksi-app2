@@ -14,8 +14,9 @@ class OrderSize extends Model
     ];
 
     protected $fillable = [
-        'order_id', 'master_size_id', 'standar_ukuran', 'ukuran', 'varian',
+        'order_id', 'master_size_id', 'kategori_produk', 'model_pakaian', 'standar_ukuran', 'ukuran', 'varian',
         'lingkar_dada', 'panjang_baju', 'panjang_lengan',
+        'lingkar_pinggang', 'lingkar_pinggul', 'panjang_bawahan',
         'jumlah_awal', 'jumlah_akhir', 'harga_satuan', 'subtotal',
     ];
 
@@ -25,6 +26,9 @@ class OrderSize extends Model
             'lingkar_dada' => 'float',
             'panjang_baju' => 'float',
             'panjang_lengan' => 'float',
+            'lingkar_pinggang' => 'float',
+            'lingkar_pinggul' => 'float',
+            'panjang_bawahan' => 'float',
             'jumlah_awal' => 'integer',
             'jumlah_akhir' => 'integer',
             'harga_satuan' => 'float',
@@ -40,6 +44,22 @@ class OrderSize extends Model
     public function masterSize(): BelongsTo
     {
         return $this->belongsTo(MasterSize::class);
+    }
+
+    public function kategoriLabel(): string
+    {
+        return config('konveksi.kategori_produk')[$this->kategori_produk] ?? $this->kategori_produk;
+    }
+
+    /** Dimensi snapshot yang relevan untuk kategori baris ini: [label => nilai]. */
+    public function dimensiTampil(): array
+    {
+        $hasil = [];
+        foreach (config('konveksi.dimensi')[$this->kategori_produk] ?? [] as $kolom => $meta) {
+            $hasil[$meta['label']] = $this->{$kolom};
+        }
+
+        return $hasil;
     }
 
     public function standarLabel(): string

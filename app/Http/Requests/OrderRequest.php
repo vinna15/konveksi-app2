@@ -36,7 +36,6 @@ class OrderRequest extends FormRequest
 
         $rules = [
             'jenis_pesanan' => ['required', Rule::in(['po_penuh', 'makloon'])],
-            'jenis_produk' => ['required', 'string', 'max:100'],
             'bahan_pilihan' => ['required', 'string'],
             'bahan_custom' => ['required_if:bahan_pilihan,custom', 'nullable', 'string', 'max:150'],
             'preferensi_merek_bahan' => ['nullable', 'string', 'max:100'],
@@ -51,14 +50,18 @@ class OrderRequest extends FormRequest
             'catatan' => ['nullable', 'string', 'max:2000'],
 
             'sizes' => ['required', 'array', 'min:1'],
+            'sizes.*.kategori_produk' => ['required', Rule::in(array_keys(config('konveksi.kategori_produk')))],
+            'sizes.*.model_pakaian' => ['required', 'string', 'max:100'],
             'sizes.*.standar_ukuran' => ['required', Rule::in(['indo', 'luar_negeri', 'custom'])],
             'sizes.*.ukuran' => ['required', 'string', 'max:20'],
             'sizes.*.varian' => ['nullable', 'string', 'max:50'],
             'sizes.*.jumlah_awal' => ['required', 'integer', 'min:1', 'max:100000'],
-            'sizes.*.lingkar_dada' => ['required_if:sizes.*.standar_ukuran,custom', 'nullable', 'numeric', 'min:1', 'max:999.99'],
-            'sizes.*.panjang_baju' => ['required_if:sizes.*.standar_ukuran,custom', 'nullable', 'numeric', 'min:1', 'max:999.99'],
-            'sizes.*.panjang_lengan' => ['nullable', 'numeric', 'min:0', 'max:999.99'],
         ];
+
+        // Dimensi custom: kolom yang tampil berbeda per kategori produk (atasan/bawahan/terusan).
+        foreach (\App\Models\MasterSize::KOLOM_DIMENSI as $kolom) {
+            $rules["sizes.*.{$kolom}"] = ['nullable', 'numeric', 'min:0', 'max:999.99'];
+        }
 
         if (! $this->isUpdate() && $this->user()?->isAdmin()) {
             $rules['customer_id'] = ['required', Rule::exists('users', 'id')->where('role', 'pelanggan')];
@@ -73,8 +76,8 @@ class OrderRequest extends FormRequest
             'sizes.required' => 'Minimal satu rincian ukuran harus diisi.',
             'sizes.*.jumlah_awal.required' => 'Jumlah pcs wajib diisi.',
             'sizes.*.jumlah_awal.min' => 'Jumlah pcs minimal 1.',
-            'sizes.*.lingkar_dada.required_if' => 'Lingkar dada wajib diisi untuk ukuran Custom.',
-            'sizes.*.panjang_baju.required_if' => 'Panjang baju wajib diisi untuk ukuran Custom.',
+            'sizes.*.kategori_produk.required' => 'Kategori produk wajib dipilih pada setiap baris ukuran.',
+            'sizes.*.model_pakaian.required' => 'Model pakaian wajib dipilih pada setiap baris ukuran.',
             'design_file.extensions' => 'Format file tidak didukung untuk jenis pesanan ini.',
             'bahan_custom.required_if' => 'Nama bahan custom wajib diisi.',
             'warna_utama_manual.required_if' => 'Ketik warna utama secara manual.',
@@ -89,6 +92,18 @@ class OrderRequest extends FormRequest
             $kombinasi = $this->warnaKombinasiFinal();
             if ($kombinasi !== null && mb_strtolower($kombinasi) === mb_strtolower($this->warnaUtamaFinal())) {
                 $validator->errors()->add('warna_kombinasi', 'Warna kombinasi tidak boleh sama dengan warna utama.');
+            }
+
+            // Ukuran Custom: dimensi wajib sesuai kategori baris (PRD 3.2).
+            foreach ((array) $this->input('sizes', []) as $i => $row) {
+                if (($row['standar_ukuran'] ?? null) !== 'custom') {
+                    continue;
+                }
+                foreach (config('konveksi.dimensi')[$row['kategori_produk'] ?? ''] ?? [] as $kolom => $meta) {
+                    if ($meta['wajib'] && (! isset($row[$kolom]) || (float) $row[$kolom] <= 0)) {
+                        $validator->errors()->add("sizes.$i.$kolom", $meta['label'].' wajib diisi untuk ukuran Custom (baris '.($i + 1).').');
+                    }
+                }
             }
 
             // Bahan dari katalog harus valid & aktif.
@@ -146,7 +161,8 @@ class OrderRequest extends FormRequest
 
         return [
             'jenis_pesanan' => $this->input('jenis_pesanan'),
-            'jenis_produk' => trim($this->input('jenis_produk')),
+            // Ringkasan model pakaian; disinkronkan ulang oleh OrderService::sinkronUkuran().
+            'jenis_produk' => collect((array) $this->input('sizes'))->pluck('model_pakaian')->filter()->unique()->implode(' + ') ?: '-',
             'warna_utama' => $this->warnaUtamaFinal(),
             'warna_kombinasi' => $this->warnaKombinasiFinal(),
             'preferensi_material_id' => $material?->id,

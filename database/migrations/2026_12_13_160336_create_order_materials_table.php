@@ -16,14 +16,16 @@ return new class extends Migration
             $table->string('nama_bahan', 150);
             $table->string('merek_bahan', 100)->nullable();
             $table->enum('kategori_bahan', ['kain_utama', 'aksesoris', 'kemasan_label', 'sablon_bordir']);
-            $table->string('jumlah_kebutuhan', 50);
+            $table->decimal('jumlah_kebutuhan', 10, 2);
+            $table->string('satuan', 20)->default('meter');
+            $table->decimal('jumlah_dibeli', 10, 2)->default(0);
             $table->enum('sumber_bahan', ['belanja_konveksi', 'bawaan_pelanggan']);
             $table->decimal('biaya_belanja', 12, 2)->default(0);
             $table->string('foto_nota', 255)->nullable();
-            $table->string('jumlah_rusak', 50)->default('0');
+            $table->decimal('jumlah_rusak', 10, 2)->default(0);
             $table->string('foto_kerusakan', 255)->nullable();
             $table->text('catatan_kerusakan')->nullable();
-            $table->enum('status_pengadaan', ['perlu_dibeli', 'sudah_dibeli', 'diterima_dari_pelanggan', 'bahan_rusak'])->default('perlu_dibeli');
+            $table->enum('status_pengadaan', ['perlu_dibeli', 'dibeli_sebagian', 'terpenuhi', 'diterima_dari_pelanggan'])->default('perlu_dibeli');
             $table->timestamps();
 
             $table->index('status_pengadaan');

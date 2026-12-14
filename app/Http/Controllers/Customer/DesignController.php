@@ -21,7 +21,7 @@ class DesignController extends Controller
     public function index(Order $order): View
     {
         Gate::authorize('view', $order);
-        $order->load(['designs.uploader', 'appointment']);
+        $order->load(['designs.uploader']);
 
         return view('customer.designs.index', compact('order'));
     }
@@ -42,15 +42,15 @@ class DesignController extends Controller
         return back()->with('success', 'Versi baru file desain terkirim dan menunggu pengecekan Admin.');
     }
 
-    /** PO Penuh: pelanggan menekan "ACC Desain Final". */
+    /** ACC final pelanggan: mockup PO, atau file Makloon yang sudah layak teknis (AC33). */
     public function acc(OrderDesign $design): RedirectResponse
     {
         Gate::authorize('act', $design->order);
-        abort_unless($design->tipe_file === 'mockup_po', 403);
+        abort_unless(in_array($design->tipe_file, ['mockup_po', 'file_produksi_makloon'], true), 403);
 
         $this->service->accDesain($design);
 
-        return back()->with('success', 'Desain di-ACC dan dikunci. Anda kini dapat menjadwalkan appointment.');
+        return back()->with('success', 'Desain di-ACC dan dikunci. Admin akan mencatat Deal bersama Anda.');
     }
 
     public function revision(Request $request, OrderDesign $design): RedirectResponse

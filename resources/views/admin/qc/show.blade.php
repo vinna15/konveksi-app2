@@ -1,4 +1,8 @@
-@php($qc = $order->logQcTerakhir())
+@php
+    $qc = $order->logQcTerakhir();
+    $bisaInput = ! $qc || $qc->jumlah_perbaikan > 0; // QC ulang selama masih ada barang perbaikan
+    $riwayatQc = $order->logs->where('tahapan', 'qc');
+@endphp
 
 <x-app-layout>
     <x-slot name="header">
@@ -9,8 +13,8 @@
 
     <div class="grid gap-6 lg:grid-cols-2">
         <x-card>
-            <x-slot name="title">Input Hasil QC</x-slot>
-            @if ($qc)
+            <x-slot name="title">{{ $qc ? 'QC Ulang' : 'Input Hasil QC' }}</x-slot>
+            @if ($qc && ! $bisaInput)
                 <div class="rounded-lg bg-[#DCFCE7] px-4 py-3 text-sm text-[#166534]">
                     QC tercatat: lolos {{ $qc->jumlah_lolos }}, perbaikan {{ $qc->jumlah_perbaikan }}, reject {{ $qc->jumlah_reject }}.
                     <a href="{{ route('admin.shipping.show', $order) }}" class="font-semibold underline">Lanjut ke ongkir & serah terima</a>
@@ -18,6 +22,11 @@
             @elseif ($order->status_order !== 'proses_produksi')
                 <p class="text-sm text-slate-600">QC hanya dapat diinput pada tahap produksi.</p>
             @else
+                @if ($qc)
+                    <div class="mb-4 rounded-lg bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+                        QC terakhir masih memiliki <strong>{{ $qc->jumlah_perbaikan }}</strong> pcs perbaikan. Serah terima terkunci sampai perbaikan 0. Setelah perbaikan selesai, catat QC ulang (lolos + perbaikan + reject tetap = total akhir).
+                    </div>
+                @endif
                 <form method="POST" action="{{ route('admin.qc.store', $order) }}" enctype="multipart/form-data"
                       x-data="{ a: {{ (int) old('jumlah_lolos', 0) }}, b: {{ (int) old('jumlah_perbaikan', 0) }}, c: {{ (int) old('jumlah_reject', 0) }}, total: {{ $order->sizes->sum('jumlah_akhir') }} }" class="space-y-4">
                     @csrf
@@ -37,12 +46,24 @@
             @endif
         </x-card>
 
+        <x-card flush>
+            <x-slot name="title">Riwayat QC</x-slot>
+            @forelse ($riwayatQc as $r)
+                <div class="border-b border-brand-line px-5 py-3 text-sm last:border-0">
+                    <span class="text-xs text-slate-500">{{ $r->created_at->translatedFormat('d M Y H:i') }}</span><br>
+                    Lolos {{ $r->jumlah_lolos }} · Perbaikan {{ $r->jumlah_perbaikan }} · Reject {{ $r->jumlah_reject }}
+                </div>
+            @empty
+                <x-empty text="Belum ada hasil QC." />
+            @endforelse
+        </x-card>
+
         <x-card>
             <x-slot name="title">Rincian Ukuran</x-slot>
             <div class="overflow-x-auto"><table class="tbl">
-                <thead><tr><th>Ukuran</th><th>Varian</th><th class="num">Jumlah</th></tr></thead>
-                <tbody>@foreach ($order->sizes as $s)<tr><td class="font-medium text-brand-ink">{{ $s->ukuran }}</td><td>{{ $s->varian ?? '-' }}</td><td class="num">{{ $s->jumlah_akhir }}</td></tr>@endforeach</tbody>
-                <tfoot><tr><td colspan="2" class="px-4 py-2.5 text-right text-xs font-medium">Total</td><td class="num px-4 py-2.5 font-semibold">{{ $order->sizes->sum('jumlah_akhir') }}</td></tr></tfoot>
+                <thead><tr><th>Model</th><th>Ukuran</th><th>Varian</th><th class="num">Jumlah</th></tr></thead>
+                <tbody>@foreach ($order->sizes as $s)<tr><td>{{ $s->model_pakaian }}</td><td class="font-medium text-brand-ink">{{ $s->ukuran }}</td><td>{{ $s->varian ?? '-' }}</td><td class="num">{{ $s->jumlah_akhir }}</td></tr>@endforeach</tbody>
+                <tfoot><tr><td colspan="3" class="px-4 py-2.5 text-right text-xs font-medium">Total</td><td class="num px-4 py-2.5 font-semibold">{{ $order->sizes->sum('jumlah_akhir') }}</td></tr></tfoot>
             </table></div>
         </x-card>
     </div>

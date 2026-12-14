@@ -2,6 +2,8 @@
     $diantar = $order->metode_pengiriman === 'diantar_kurir';
     $lunas = $order->status_pembayaran === 'lunas';
     $selesai = $order->status_order === 'selesai';
+    $dikirim = $order->status_order === 'dikirim';
+    $perbaikan = $order->perbaikanTersisa();
 @endphp
 
 <x-app-layout>
@@ -26,7 +28,7 @@
                 <div class="mt-3"><x-status-badge group="payment" :value="$order->status_pembayaran" :label="$order->paymentLabel()" /></div>
             </x-card>
 
-            @if ($order->sudahQc() && ! $selesai)
+            @if ($order->sudahQc() && ! $selesai && ! $dikirim)
                 <x-card>
                     <x-slot name="title">Ongkos Kirim</x-slot>
                     @if ($diantar)
@@ -44,16 +46,23 @@
         <x-card>
             <x-slot name="title">Serah Terima</x-slot>
             @if ($selesai)
-                <div class="rounded-lg bg-[#DCFCE7] px-4 py-3 text-sm text-[#166534]">Pesanan selesai. {{ $order->info_resi_kurir ? 'Resi: '.$order->info_resi_kurir : '' }}</div>
+                <div class="rounded-lg bg-[#DCFCE7] px-4 py-3 text-sm text-[#166534]">Pesanan selesai. {{ $order->info_resi_kurir ? $order->ekspedisi.' · Resi: '.$order->info_resi_kurir : '' }}</div>
+            @elseif ($dikirim)
+                <div class="rounded-lg bg-brand-mist px-4 py-3 text-sm text-brand-navy">Dikirim via {{ $order->ekspedisi }} ({{ $order->info_resi_kurir }}). Menunggu pelanggan mengonfirmasi penerimaan.</div>
             @elseif (! $order->sudahQc())
                 <p class="text-sm text-slate-600">Selesaikan QC terlebih dahulu.</p>
+            @elseif ($perbaikan > 0)
+                <div class="rounded-lg bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">Masih ada <strong>{{ $perbaikan }}</strong> pcs perbaikan. Serah terima terkunci sampai perbaikan 0 — lakukan <a class="font-semibold underline" href="{{ route('admin.qc.show', $order) }}">QC ulang</a>.</div>
             @elseif (! $lunas)
                 <div class="rounded-lg bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">Serah terima terkunci sampai status pembayaran <strong>Lunas</strong>. Verifikasi pelunasan di menu Pembayaran.</div>
             @else
                 <form method="POST" action="{{ route('admin.shipping.handover', $order) }}" enctype="multipart/form-data" class="space-y-3">@csrf
-                    @if ($diantar)<x-form.input name="info_resi_kurir" label="Ekspedisi & nomor resi" required placeholder="JNE 1234567890" />@endif
-                    <div><label class="label" for="bukti">Bukti serah terima (opsional)</label><input id="bukti" type="file" name="bukti" class="field"></div>
-                    <button class="btn-primary" onclick="return confirm('Tandai pesanan selesai?')">Selesaikan Pesanan</button>
+                    @if ($diantar)
+                        <x-form.input name="ekspedisi" label="Ekspedisi / kurir" required placeholder="JNE" />
+                        <x-form.input name="info_resi_kurir" label="Nomor resi" required placeholder="1234567890" />
+                    @endif
+                    <div><label class="label" for="bukti">{{ $diantar ? 'Foto resi / bukti pengiriman' : 'Bukti serah terima (foto / tanda terima)' }} <span class="text-red-500">*</span></label><input id="bukti" type="file" name="bukti" accept=".jpg,.jpeg,.png,.pdf" required class="field">@error('bukti')<p class="field-error">{{ $message }}</p>@enderror</div>
+                    <button class="btn-primary" onclick="return confirm('{{ $diantar ? 'Tandai pesanan dikirim?' : 'Tandai pesanan selesai diserahkan?' }}')">{{ $diantar ? 'Kirim Pesanan' : 'Selesaikan Pesanan' }}</button>
                 </form>
             @endif
         </x-card>

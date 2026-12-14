@@ -8,8 +8,15 @@ use Illuminate\Database\Eloquent\Model;
 class MasterSize extends Model
 {
     protected $fillable = [
-        'jenis_produk', 'standar_ukuran', 'nama_ukuran',
-        'lingkar_dada', 'panjang_baju', 'panjang_lengan', 'status_aktif',
+        'kategori_produk', 'jenis_produk', 'standar_ukuran', 'nama_ukuran',
+        'lingkar_dada', 'panjang_baju', 'panjang_lengan',
+        'lingkar_pinggang', 'lingkar_pinggul', 'panjang_bawahan', 'status_aktif',
+    ];
+
+    /** Seluruh kolom dimensi yang dikenal (cm). */
+    public const KOLOM_DIMENSI = [
+        'lingkar_dada', 'panjang_baju', 'panjang_lengan',
+        'lingkar_pinggang', 'lingkar_pinggul', 'panjang_bawahan',
     ];
 
     protected function casts(): array
@@ -18,6 +25,9 @@ class MasterSize extends Model
             'lingkar_dada' => 'float',
             'panjang_baju' => 'float',
             'panjang_lengan' => 'float',
+            'lingkar_pinggang' => 'float',
+            'lingkar_pinggul' => 'float',
+            'panjang_bawahan' => 'float',
             'status_aktif' => 'boolean',
         ];
     }
@@ -39,6 +49,24 @@ class MasterSize extends Model
     public function scopeAktif(Builder $query): Builder
     {
         return $query->where('status_aktif', true);
+    }
+
+    public function kategoriLabel(): string
+    {
+        return config('konveksi.kategori_produk')[$this->kategori_produk] ?? $this->kategori_produk;
+    }
+
+    /** Dimensi yang relevan untuk kategori ini: [kolom => nilai]. */
+    public function dimensi(): array
+    {
+        return collect(config('konveksi.dimensi')[$this->kategori_produk] ?? [])
+            ->map(fn ($meta, $kolom) => $this->{$kolom})->all();
+    }
+
+    /** BR-24: data master tidak boleh dihapus bila sudah dipakai pesanan. */
+    public function dipakai(): bool
+    {
+        return OrderSize::where('master_size_id', $this->id)->exists();
     }
 
     public function standarLabel(): string

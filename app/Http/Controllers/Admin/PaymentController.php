@@ -42,7 +42,7 @@ class PaymentController extends Controller
         $data = $request->validate([
             'jenis_pembayaran' => ['required', 'in:dp,termin_tambahan,pelunasan'],
             'nominal_bayar' => ['required', 'numeric', 'min:1', 'max:9999999999'],
-            'metode_bayar' => ['required', 'in:transfer_bank,tunai,qris'],
+            'metode_bayar' => ['required', 'in:transfer_bank,tunai'],
             'bukti_transfer' => ['nullable', 'file', 'max:5120', 'extensions:jpg,jpeg,png,pdf'],
         ]);
 

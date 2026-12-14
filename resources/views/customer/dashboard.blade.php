@@ -14,11 +14,12 @@
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 <x-stat-card :value="$kpi['review_desain']" label="Review desain" hint="Mockup menunggu ACC Anda" :href="route('customer.orders.index')" tone="alert" icon="eye" />
                 <x-stat-card :value="$kpi['perbaikan_file']" label="Perbaikan file" hint="Admin meminta file diperbaiki" :href="route('customer.orders.index')" tone="alert" icon="upload" />
-                <x-stat-card :value="$kpi['jadwal']" label="Jadwal appointment" hint="Ajukan atau jadwalkan ulang" :href="route('customer.orders.index')" icon="calendar" />
+                <x-stat-card :value="$kpi['acc_makloon']" label="ACC file Makloon" hint="File layak teknis, tunggu ACC Anda" :href="route('customer.orders.index')" tone="alert" icon="check" />
                 <x-stat-card :value="$kpi['bayar_dp']" label="Bayar DP" hint="Unggah bukti transfer" :href="route('customer.orders.index')" tone="alert" icon="wallet" />
                 <x-stat-card :value="$kpi['review_sample']" label="Review sample" hint="Sample menunggu keputusan" :href="route('customer.orders.index')" tone="alert" icon="scissors" />
                 <x-stat-card :value="$kpi['pelunasan']" label="Pelunasan" hint="Produk selesai QC, lunasi tagihan" :href="route('customer.orders.index')" tone="alert" icon="wallet" />
                 <x-stat-card :value="$kpi['bahan_rusak']" label="Info bahan rusak" hint="Lihat bukti kerusakan kain" :href="route('customer.orders.index')" icon="alert" />
+                <x-stat-card :value="$kpi['konfirmasi_terima']" label="Konfirmasi terima" hint="Pesanan dikirim, konfirmasi penerimaan" :href="route('customer.orders.index')" tone="alert" icon="package" />
                 <x-stat-card :value="$kpi['aktif']" label="Pesanan aktif" hint="Sedang berjalan" :href="route('customer.orders.index')" icon="package" />
             </div>
         </x-card>

@@ -15,7 +15,7 @@ return new class extends Migration
             $table->foreignId('preferensi_material_id')->nullable()->constrained('master_materials')->nullOnDelete();
             $table->string('kode_order', 30)->unique();
             $table->enum('jenis_pesanan', ['po_penuh', 'makloon']);
-            $table->string('jenis_produk', 100);
+            $table->string('jenis_produk', 150); // ringkasan model pakaian (turunan dari ORDER_SIZES)
             $table->string('warna_utama', 50);
             $table->string('warna_kombinasi', 50)->nullable();
             $table->string('preferensi_nama_bahan', 150)->nullable();
@@ -33,12 +33,22 @@ return new class extends Migration
             $table->enum('metode_pengiriman', ['ambil_sendiri', 'diantar_kurir'])->default('ambil_sendiri');
             $table->text('alamat_pengiriman')->nullable();
             $table->string('info_resi_kurir', 150)->nullable();
-            $table->enum('status_pembayaran', ['belum_bayar', 'dp_sebagian', 'dp_lunas', 'lunas'])->default('belum_bayar');
+            $table->enum('status_pembayaran', ['belum_bayar', 'dp_sebagian', 'dp_terpenuhi', 'lunas'])->default('belum_bayar');
             $table->enum('status_order', [
-                'menunggu_desain', 'cek_file', 'revisi', 'acc_desain', 'appointment',
-                'pembuatan_sample', 'proses_produksi', 'selesai', 'batal',
+                'menunggu_desain', 'cek_file', 'revisi', 'layak_teknis', 'acc_desain', 'deal',
+                'pembuatan_sample', 'proses_produksi', 'dikirim', 'selesai', 'batal',
             ])->default('menunggu_desain');
             $table->date('tanggal_tenggat')->nullable();
+            // Deal dicatat langsung oleh Admin (PRD FR-05 / UC-05)
+            $table->timestamp('tanggal_deal')->nullable();
+            $table->text('catatan_deal')->nullable();
+            // Notifikasi kerusakan ke pelanggan: baru terisi setelah dokumentasi + penyesuaian + tagihan (BR-19)
+            $table->timestamp('kerusakan_dinotifikasi_at')->nullable();
+            // Serah terima / pengiriman (BR-22)
+            $table->string('ekspedisi', 100)->nullable();
+            $table->string('bukti_serah_terima', 255)->nullable();
+            $table->timestamp('tanggal_serah_terima')->nullable();
+            $table->timestamp('tanggal_diterima')->nullable();
             $table->timestamps();
 
             $table->index('status_order');

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Appointment;
 use App\Models\MasterMaterial;
 use App\Models\MasterSize;
 use App\Models\Order;
@@ -16,19 +15,28 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Logika bisnis pesanan: pembuatan, multi-ukuran, versioning desain, appointment, Deal,
- * perhitungan DP/pelunasan, dan penyalinan bahan utama ke kebutuhan bahan baku.
+ * Logika bisnis pesanan: pembuatan, multi-ukuran per kategori produk, versioning desain,
+ * Deal (dicatat langsung Admin), serta perhitungan DP/pelunasan.
  */
 class OrderService
 {
     /** Data pendukung dropdown pada formulir pesanan. */
     public function formData(): array
     {
-        $produkMaster = MasterSize::aktif()->distinct()->orderBy('jenis_produk')->pluck('jenis_produk')->all();
+        $dariMaster = MasterSize::aktif()->get(['kategori_produk', 'jenis_produk'])
+            ->groupBy('kategori_produk')->map(fn ($g) => $g->pluck('jenis_produk')->unique()->values()->all());
+
+        $modelPerKategori = [];
+        foreach (config('konveksi.kategori_produk') as $kode => $label) {
+            $modelPerKategori[$kode] = collect(config('konveksi.model_pakaian')[$kode] ?? [])
+                ->merge($dariMaster[$kode] ?? [])->unique()->values()->all();
+        }
 
         return [
             'materials' => MasterMaterial::aktif()->where('kategori_bahan', 'kain_utama')->orderBy('nama_bahan')->get(),
-            'produkList' => collect(config('konveksi.model_pakaian'))->merge($produkMaster)->unique()->values()->all(),
+            'kategoriList' => config('konveksi.kategori_produk'),
+            'dimensiConfig' => config('konveksi.dimensi'),
+            'modelPerKategori' => $modelPerKategori,
             'warnaList' => config('konveksi.warna'),
             'varianList' => config('konveksi.varian'),
         ];
@@ -90,43 +98,42 @@ class OrderService
     }
 
     /**
-     * Ganti seluruh rincian ukuran. Dimensi standar Indonesia / US-EU diambil dari MASTER_SIZES
-     * lalu disalin sebagai snapshot; ukuran Custom memakai dimensi input manual.
+     * Ganti seluruh rincian ukuran. Setiap baris punya kategori produk + model pakaian sendiri
+     * (Setelan = baris Atasan dan baris Bawahan dalam satu pesanan). Dimensi standar diambil dari
+     * MASTER_SIZES lalu disalin sebagai snapshot; ukuran Custom memakai dimensi input manual.
      */
     public function sinkronUkuran(Order $order, array $baris): void
     {
         $order->sizes()->delete();
 
         foreach ($baris as $i => $row) {
+            $kategori = $row['kategori_produk'];
+            $kolom = array_keys(config('konveksi.dimensi')[$kategori] ?? []);
+
             if ($row['standar_ukuran'] === 'custom') {
                 $master = null;
-                $dimensi = [
-                    'lingkar_dada' => $row['lingkar_dada'],
-                    'panjang_baju' => $row['panjang_baju'],
-                    'panjang_lengan' => $row['panjang_lengan'] ?? null,
-                ];
+                $dimensi = collect($kolom)->mapWithKeys(fn ($k) => [$k => $row[$k] ?? null])->all();
             } else {
                 $master = MasterSize::aktif()
-                    ->where('jenis_produk', $order->jenis_produk)
+                    ->where('kategori_produk', $kategori)
+                    ->where('jenis_produk', $row['model_pakaian'])
                     ->where('standar_ukuran', MasterSize::STANDAR_MAP[$row['standar_ukuran']])
                     ->where('nama_ukuran', $row['ukuran'])
                     ->first();
 
                 if (! $master) {
                     throw ValidationException::withMessages([
-                        'sizes' => "Ukuran {$row['ukuran']} ({$row['standar_ukuran']}) untuk {$order->jenis_produk} belum tersedia di Standar Ukuran (baris ".($i + 1).').',
+                        'sizes' => "Ukuran {$row['ukuran']} ({$row['standar_ukuran']}) untuk {$row['model_pakaian']} belum tersedia di Standar Ukuran (baris ".($i + 1).').',
                     ]);
                 }
 
-                $dimensi = [
-                    'lingkar_dada' => $master->lingkar_dada,
-                    'panjang_baju' => $master->panjang_baju,
-                    'panjang_lengan' => $master->panjang_lengan,
-                ];
+                $dimensi = collect($kolom)->mapWithKeys(fn ($k) => [$k => $master->{$k}])->all();
             }
 
             $order->sizes()->create($dimensi + [
                 'master_size_id' => $master?->id,
+                'kategori_produk' => $kategori,
+                'model_pakaian' => $row['model_pakaian'],
                 'standar_ukuran' => $row['standar_ukuran'],
                 'ukuran' => $row['ukuran'],
                 'varian' => $row['varian'] ?? null,
@@ -136,6 +143,9 @@ class OrderService
                 'subtotal' => 0,
             ]);
         }
+
+        // jenis_produk = ringkasan model pakaian dari seluruh baris
+        $order->update(['jenis_produk' => collect($baris)->pluck('model_pakaian')->unique()->implode(' + ')]);
 
         $this->hitungUlang($order);
     }
@@ -162,7 +172,7 @@ class OrderService
 
     /**
      * Status pembayaran dari total pembayaran valid:
-     *  belum_bayar -> dp_sebagian -> dp_lunas (>= DP minimal) -> lunas (>= grand total)
+     *  belum_bayar -> dp_sebagian -> dp_terpenuhi (>= DP minimal) -> lunas (>= grand total)
      */
     public function segarkanStatusPembayaran(Order $order): Order
     {
@@ -172,7 +182,7 @@ class OrderService
         $status = match (true) {
             $valid <= 0 => 'belum_bayar',
             $grand > 0 && $valid >= $grand => 'lunas',
-            $valid >= $order->hitungDPMinimal() => 'dp_lunas',
+            $valid >= $order->hitungDPMinimal() => 'dp_terpenuhi',
             default => 'dp_sebagian',
         };
 
@@ -193,7 +203,7 @@ class OrderService
 
         if ($tipe !== 'referensi_po') {
             OrderDesign::where('order_id', $order->id)->where('tipe_file', $tipe)
-                ->where('status_desain', 'menunggu_review')->update(['status_desain' => 'kedaluwarsa']);
+                ->whereIn('status_desain', ['menunggu_review', 'layak_teknis'])->update(['status_desain' => 'kedaluwarsa']);
         }
 
         return OrderDesign::create([
@@ -208,7 +218,7 @@ class OrderService
         ]);
     }
 
-    /** PO Penuh: Admin mengunggah mockup V1, V2, ... */
+    /** PO Penuh: Admin mengunggah mockup V1, V2, ... Admin tidak mengubah desain milik pelanggan. */
     public function unggahMockup(Order $order, User $admin, ?UploadedFile $file, ?string $link): OrderDesign
     {
         $this->pastikan($order->isPo(), 'Mockup hanya untuk pesanan PO Penuh.');
@@ -247,12 +257,35 @@ class OrderService
         return $desain;
     }
 
-    /** PO: Pelanggan menekan "ACC Desain Final". Makloon: Admin menekan "ACC File Layak". */
+    /**
+     * Makloon (Admin): menyatakan file LAYAK TEKNIS. Ini bukan ACC final; keputusan akhir
+     * tetap pada pelanggan (PRD 3.3, AC33).
+     */
+    public function tandaiLayakTeknis(OrderDesign $desain): OrderDesign
+    {
+        $this->pastikan($desain->tipe_file === 'file_produksi_makloon', 'Penilaian layak teknis hanya untuk file Makloon.');
+        $this->pastikan($desain->status_desain === 'menunggu_review', 'Hanya versi yang menunggu pengecekan yang dapat dinilai.');
+        $this->pastikan(! $desain->order->sudahAccDesain(), 'Desain sudah di-ACC sebelumnya.');
+
+        $desain->update(['status_desain' => 'layak_teknis']);
+        $desain->order->update(['status_order' => 'layak_teknis']);
+
+        return $desain;
+    }
+
+    /**
+     * ACC final oleh PELANGGAN. PO: atas mockup Admin (menunggu_review).
+     * Makloon: hanya setelah Admin menyatakan layak teknis.
+     */
     public function accDesain(OrderDesign $desain): OrderDesign
     {
         $this->pastikan($desain->tipe_file !== 'referensi_po', 'Referensi pelanggan tidak dapat di-ACC.');
-        $this->pastikan($desain->status_desain === 'menunggu_review', 'Hanya versi terbaru yang menunggu review yang dapat di-ACC.');
         $this->pastikan(! $desain->order->sudahAccDesain(), 'Desain sudah di-ACC sebelumnya.');
+
+        $syarat = $desain->tipe_file === 'file_produksi_makloon' ? 'layak_teknis' : 'menunggu_review';
+        $this->pastikan($desain->status_desain === $syarat, $desain->tipe_file === 'file_produksi_makloon'
+            ? 'File Makloon belum dinyatakan layak teknis oleh Admin.'
+            : 'Hanya versi terbaru yang menunggu review yang dapat di-ACC.');
 
         $desain->update(['status_desain' => 'acc_final']);
         $desain->order->update(['status_order' => 'acc_desain']);
@@ -260,60 +293,23 @@ class OrderService
         return $desain;
     }
 
-    /* --------------------------------------------------------- Appointment */
-
-    /** Guard rule: penjadwalan hanya terbuka setelah desain ACC. */
-    public function ajukanJadwal(Order $order, array $data, bool $olehAdmin): Appointment
-    {
-        $this->pastikan($order->sudahAccDesain(), 'Appointment baru dapat dijadwalkan setelah desain di-ACC.');
-        $this->pastikan(! $order->sudahDeal(), 'Pesanan sudah Deal.');
-
-        $appointment = Appointment::updateOrCreate(['order_id' => $order->id], [
-            'tanggal_temu' => $data['tanggal_temu'],
-            'jam_temu' => $data['jam_temu'],
-            'metode_temu' => $data['metode_temu'],
-            'status_appointment' => $olehAdmin ? 'dikonfirmasi' : 'menunggu_konfirmasi',
-        ]);
-
-        $order->update(['status_order' => 'appointment']);
-
-        return $appointment;
-    }
-
-    public function konfirmasiJadwal(Order $order): Appointment
-    {
-        $appointment = $order->appointment;
-        $this->pastikan($appointment && $appointment->status_appointment === 'menunggu_konfirmasi', 'Tidak ada jadwal yang menunggu konfirmasi.');
-        $appointment->update(['status_appointment' => 'dikonfirmasi']);
-
-        return $appointment;
-    }
-
-    public function mintaJadwalUlang(Order $order, ?string $catatan): Appointment
-    {
-        $appointment = $order->appointment;
-        $this->pastikan($appointment && in_array($appointment->status_appointment, ['menunggu_konfirmasi', 'dikonfirmasi'], true), 'Jadwal tidak dapat diubah.');
-        $appointment->update(['status_appointment' => 'reschedule', 'catatan_hasil_temu' => $catatan]);
-
-        return $appointment;
-    }
-
     /* ---------------------------------------------------------------- Deal */
 
     /**
-     * Finalisasi kesepakatan: kunci harga satuan per ukuran, keputusan sample + biaya sample awal,
-     * metode pengiriman dan tenggat. Setelah ini hak edit pelanggan terkunci.
+     * Admin mencatat Deal langsung (tanpa appointment). Syarat: desain sudah ACC final.
+     * Mengunci harga satuan per ukuran, keputusan sample + biaya sample awal, metode pengiriman
+     * dan tenggat. Setelah ini spesifikasi pelanggan read-only.
      *
      * @param  array{harga: array<int,float|int|string>, butuh_sample: bool, biaya_sample_awal: float|int|string|null,
-     *               metode_pengiriman: string, alamat_pengiriman: ?string, tanggal_tenggat: string, catatan_hasil_temu: ?string}  $data
+     *               metode_pengiriman: string, alamat_pengiriman: ?string, tanggal_tenggat: string, catatan_deal: ?string}  $data
      */
     public function simpanDeal(Order $order, array $data): Order
     {
-        $appointment = $order->appointment;
-        $this->pastikan($appointment && $appointment->status_appointment === 'dikonfirmasi', 'Deal hanya dapat disimpan setelah appointment dikonfirmasi.');
-        $this->pastikan(! $order->sudahDeal(), 'Deal sudah disimpan.');
+        $this->pastikan($order->sudahAccDesain(), 'Deal hanya dapat dicatat setelah desain di-ACC pelanggan.');
+        $this->pastikan(! $order->sudahDeal(), 'Deal sudah dicatat.');
+        $this->pastikan(! in_array($order->status_order, ['selesai', 'batal'], true), 'Pesanan sudah ditutup.');
 
-        return DB::transaction(function () use ($order, $appointment, $data) {
+        return DB::transaction(function () use ($order, $data) {
             foreach ($order->sizes as $size) {
                 $harga = (float) ($data['harga'][$size->id] ?? 0);
                 $size->update(['harga_satuan' => $harga, 'subtotal' => round($size->jumlah_akhir * $harga, 2)]);
@@ -331,63 +327,34 @@ class OrderService
                 'metode_pengiriman' => $data['metode_pengiriman'],
                 'alamat_pengiriman' => $diantar ? ($data['alamat_pengiriman'] ?? null) : null,
                 'tanggal_tenggat' => $data['tanggal_tenggat'],
-            ]);
-
-            $appointment->update([
-                'catatan_hasil_temu' => $data['catatan_hasil_temu'] ?? null,
-                'status_appointment' => 'selesai',
+                'catatan_deal' => $data['catatan_deal'] ?? null,
+                'tanggal_deal' => now(),
+                'status_order' => 'deal',
             ]);
 
             return $this->hitungUlang($order->refresh());
         });
     }
 
-    /* ------------------------------------------------------ Bahan baku */
-
-    /** Salin bahan utama pilihan pelanggan ke ORDER_MATERIALS (dipanggil saat DP pertama kali valid). */
-    public function salinBahanUtama(Order $order): void
-    {
-        if ($order->materials()->where('kategori_bahan', 'kain_utama')->exists()) {
-            return;
-        }
-
-        $master = $order->preferensiMaterial;
-        $merek = $order->preferensi_merek_bahan;
-        if ($merek === 'Rekomendasi Konveksi') {
-            $merek = $master?->merek_default;
-        }
-
-        // Makloon: bahan umumnya dari pelanggan (dapat diubah Admin). PO Penuh: belanja konveksi.
-        $sumber = $order->isPo() ? 'belanja_konveksi' : 'bawaan_pelanggan';
-
-        $order->materials()->create([
-            'material_id' => $order->preferensi_material_id,
-            'nama_bahan' => $order->preferensi_nama_bahan ?: $order->jenis_produk,
-            'merek_bahan' => $merek,
-            'kategori_bahan' => 'kain_utama',
-            'jumlah_kebutuhan' => 'Belum diisi',
-            'sumber_bahan' => $sumber,
-            'status_pengadaan' => $sumber === 'belanja_konveksi' ? 'perlu_dibeli' : 'diterima_dari_pelanggan',
-        ]);
-    }
-
     /* ----------------------------------------------------------- Pembayaran */
 
     /**
      * Catat pembayaran. Dari pelanggan => menunggu_cek; dari Admin (mis. tunai) => langsung valid.
-     * Guard: DP setelah Deal; termin tambahan setelah DP lunas; pelunasan setelah QC.
+     * Guard: DP setelah Deal; termin tambahan setelah DP terpenuhi; pelunasan setelah QC.
+     * Pelanggan hanya membayar via transfer; tunai dicatat Admin.
      */
     public function catatPembayaran(Order $order, array $data, ?UploadedFile $bukti, bool $olehAdmin): Payment
     {
         $jenis = $data['jenis_pembayaran'];
         $nominal = round((float) $data['nominal_bayar'], 2);
+        $this->pastikan($olehAdmin || $data['metode_bayar'] === 'transfer_bank', 'Pelanggan hanya dapat membayar via transfer bank; pembayaran tunai dicatat Admin.');
 
         $this->pastikan($order->sudahDeal(), 'Pembayaran baru dapat dicatat setelah Deal.');
         $this->pastikan(! in_array($order->status_order, ['selesai', 'batal'], true), 'Pesanan sudah ditutup.');
 
         match ($jenis) {
-            'dp' => $this->pastikan(! $order->sudahDpLunas(), 'DP sudah terverifikasi lunas.'),
-            'termin_tambahan' => $this->pastikan($order->sudahDpLunas(), 'Termin tambahan hanya setelah DP lunas.'),
+            'dp' => $this->pastikan(! $order->sudahDpTerpenuhi(), 'DP sudah terpenuhi.'),
+            'termin_tambahan' => $this->pastikan($order->sudahDpTerpenuhi(), 'Termin tambahan hanya setelah DP terpenuhi.'),
             'pelunasan' => $this->pastikan($order->sudahQc(), 'Pelunasan dibuka setelah Quality Control selesai.'),
             default => $this->pastikan(false, 'Jenis pembayaran tidak dikenal.'),
         };
@@ -426,17 +393,16 @@ class OrderService
         return $payment;
     }
 
-    /** Kunci tahap awal: DP valid => salin bahan utama dan buka sample / produksi. */
+    /** DP terpenuhi => buka pembuatan sample / produksi dan input kebutuhan bahan (BR-13). */
     protected function setelahPembayaranValid(Order $order): void
     {
         $sebelum = $order->status_pembayaran;
         $this->segarkanStatusPembayaran($order);
 
         if (in_array($sebelum, ['belum_bayar', 'dp_sebagian'], true)
-            && $order->sudahDpLunas()
-            && $order->status_order === 'appointment'
+            && $order->sudahDpTerpenuhi()
+            && $order->status_order === 'deal'
             && $order->sudahDeal()) {
-            $this->salinBahanUtama($order);
             $order->update(['status_order' => $order->butuh_sample ? 'pembuatan_sample' : 'proses_produksi']);
         }
     }

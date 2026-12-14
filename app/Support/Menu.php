@@ -32,7 +32,7 @@ class Menu
                 self::item('Overview', 'customer.dashboard', 'home'),
             ]],
             ['judul' => 'Pesanan', 'items' => [
-                self::item('Pesanan Saya', 'customer.orders.index', 'package', 'customer.orders.index|customer.orders.show|customer.designs.*|customer.appointments.*|customer.samples.*|customer.payments.*'),
+                self::item('Pesanan Saya', 'customer.orders.index', 'package', 'customer.orders.index|customer.orders.show|customer.designs.*|customer.samples.*|customer.payments.*'),
                 self::item('Buat Pesanan', 'customer.orders.create', 'plus', 'customer.orders.create|customer.orders.edit'),
             ]],
             ['judul' => 'Akun', 'items' => [
@@ -44,7 +44,8 @@ class Menu
     protected static function admin(): array
     {
         $verifikasi = Payment::where('status_verifikasi', 'menunggu_cek')->count();
-        $belanja = OrderMaterial::where('status_pengadaan', 'perlu_dibeli')
+        $belanja = OrderMaterial::whereIn('status_pengadaan', ['perlu_dibeli', 'dibeli_sebagian'])
+            ->where('sumber_bahan', 'belanja_konveksi')
             ->whereHas('order', fn ($q) => $q->sudahDp()->aktif())->count();
 
         return [
@@ -53,7 +54,7 @@ class Menu
             ]],
             ['judul' => 'Pesanan', 'items' => [
                 self::item('Kelola Pesanan', 'admin.orders.index', 'package', 'admin.orders.*|admin.designs.*|admin.order-materials.*|admin.damage.*'),
-                self::item('Appointment & Deal', 'admin.appointments.index', 'calendar', 'admin.appointments.*'),
+                self::item('Deal', 'admin.deals.index', 'calendar', 'admin.deals.*'),
                 self::item('Sample & Produksi', 'admin.production.index', 'scissors', 'admin.production.*|admin.qc.*'),
                 self::item('Pembayaran & Pengiriman', 'admin.payments.index', 'wallet', 'admin.payments.*|admin.shipping.*', $verifikasi ?: null),
             ]],
@@ -81,8 +82,7 @@ class Menu
                 self::item('Monitoring Pesanan', 'owner.monitoring.index', 'package', 'owner.monitoring.*'),
                 self::item('Laporan Keuangan', 'reports.index', 'chart'),
             ]],
-            ['judul' => 'Pengaturan', 'items' => [
-                self::item('Akun Staf', 'owner.staff.index', 'users', 'owner.staff.*'),
+            ['judul' => 'Akun', 'items' => [
                 self::item('Profil', 'profile.edit', 'user'),
             ]],
         ];

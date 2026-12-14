@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-page-header :title="$order->kode_order" :subtitle="$order->customer?->nama.' · '.$order->jenisLabel().' · '.$order->jenis_produk">
+        <x-page-header :title="$order->kode_order" :subtitle="$order->customer?->nama.' · '.$order->jenisLabel().' · '.$order->ringkasanProduk()">
             <x-slot name="actions">
                 <x-status-badge group="order" :value="$order->status_order" :label="$order->statusLabel()" />
                 <x-status-badge group="payment" :value="$order->status_pembayaran" :label="$order->paymentLabel()" />
@@ -34,7 +34,7 @@
                     <thead><tr><th>Bahan</th><th>Merek</th><th>Jumlah</th><th class="num">Harga beli</th><th>Status</th></tr></thead>
                     <tbody>
                     @forelse ($order->materials as $m)
-                        <tr><td class="font-medium text-brand-ink">{{ $m->nama_bahan }}</td><td>{{ $m->merek_bahan ?? '-' }}</td><td>{{ $m->jumlah_kebutuhan }}</td>
+                        <tr><td class="font-medium text-brand-ink">{{ $m->nama_bahan }}</td><td>{{ $m->merek_bahan ?? '-' }}</td><td>{{ $m->jumlah_kebutuhan + 0 }} {{ $m->satuan }} (dibeli {{ $m->jumlah_dibeli + 0 }})</td>
                             <td class="num">{{ $m->biaya_belanja ? \App\Support\Format::rupiah($m->biaya_belanja) : '-' }}</td>
                             <td><x-status-badge group="pengadaan" :value="$m->status_pengadaan" :label="$m->statusLabel()" /></td></tr>
                     @empty

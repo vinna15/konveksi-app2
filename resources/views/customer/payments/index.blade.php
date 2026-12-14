@@ -2,8 +2,8 @@
     $deal = $order->sudahDeal();
     $jenisTersedia = [];
     if ($deal && ! in_array($order->status_order, ['selesai', 'batal'])) {
-        if (! $order->sudahDpLunas()) $jenisTersedia['dp'] = 'DP';
-        if ($order->sudahDpLunas()) $jenisTersedia['termin_tambahan'] = 'Termin Tambahan';
+        if (! $order->sudahDpTerpenuhi()) $jenisTersedia['dp'] = 'DP';
+        if ($order->sudahDpTerpenuhi()) $jenisTersedia['termin_tambahan'] = 'Termin Tambahan';
         if ($order->sudahQc()) $jenisTersedia['pelunasan'] = 'Pelunasan (pasca-QC)';
     }
     $sisaBisaDibayar = round($order->hitungGrandTotal() - $order->totalPembayaranValid() - $order->totalPembayaranMenunggu(), 2);
@@ -18,7 +18,7 @@
 
     @if (! $deal)
         <div class="mb-6 rounded-lg border border-amber-200 bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
-            Tagihan terbit setelah Deal disimpan pada sesi appointment.
+            Tagihan terbit setelah Admin mencatat Deal.
         </div>
     @endif
 
@@ -73,9 +73,9 @@
                         @csrf
                         <x-form.select name="jenis_pembayaran" label="Jenis pembayaran" required :options="$jenisTersedia" />
                         <x-form.input name="nominal_bayar" label="Nominal (Rp)" type="number" min="1" :max="$sisaBisaDibayar" required
-                            :value="! $order->sudahDpLunas() ? $order->hitungDPMinimal() : max(0, $order->sisaPelunasan())"
+                            :value="! $order->sudahDpTerpenuhi() ? $order->hitungDPMinimal() : max(0, $order->sisaPelunasan())"
                             :hint="'Maksimal '.\App\Support\Format::rupiah($sisaBisaDibayar)" />
-                        <x-form.select name="metode_bayar" label="Metode" required :options="['transfer_bank' => 'Transfer Bank', 'qris' => 'QRIS']" />
+                        <x-form.select name="metode_bayar" label="Metode" required :options="['transfer_bank' => 'Transfer Bank']" />
                         <div>
                             <label for="bukti_transfer" class="label">Bukti transfer <span class="text-red-500">*</span></label>
                             <input id="bukti_transfer" name="bukti_transfer" type="file" accept=".jpg,.jpeg,.png,.pdf" required class="field !p-2 text-xs">

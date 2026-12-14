@@ -31,7 +31,7 @@ class MonitoringController extends Controller
 
     public function show(Order $order): View
     {
-        $order->load(['customer', 'sizes', 'designs.uploader', 'appointment', 'materials', 'payments', 'logs.petugas']);
+        $order->load(['customer', 'sizes', 'designs.uploader', 'materials', 'payments', 'logs.petugas']);
 
         return view('owner.monitoring.show', compact('order'));
     }

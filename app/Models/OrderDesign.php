@@ -17,6 +17,7 @@ class OrderDesign extends Model
     public const STATUS_LABEL = [
         'menunggu_review' => 'Menunggu Review',
         'minta_revisi' => 'Minta Revisi',
+        'layak_teknis' => 'Layak Teknis',
         'acc_final' => 'ACC Final',
         'kedaluwarsa' => 'Kedaluwarsa',
     ];

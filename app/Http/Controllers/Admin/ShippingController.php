@@ -9,7 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-/** UC-13: ongkir, nomor resi / bukti serah terima — terkunci sampai status pembayaran Lunas. */
+/** UC-13: ongkir, ekspedisi, resi & bukti serah terima — terkunci sampai Lunas dan tanpa barang perbaikan. */
 class ShippingController extends Controller
 {
     public function __construct(protected ProductionService $production)
@@ -34,12 +34,15 @@ class ShippingController extends Controller
     public function handover(Request $request, Order $order): RedirectResponse
     {
         $data = $request->validate([
+            'ekspedisi' => ['nullable', 'string', 'max:100'],
             'info_resi_kurir' => ['nullable', 'string', 'max:150'],
-            'bukti' => ['nullable', 'file', 'max:5120', 'extensions:jpg,jpeg,png,pdf'],
+            'bukti' => ['required', 'file', 'max:5120', 'extensions:jpg,jpeg,png,pdf'],
         ]);
 
-        $this->production->serahTerima($order, $request->user(), $data['info_resi_kurir'] ?? null, $request->file('bukti'));
+        $this->production->serahTerima($order, $request->user(), $data['ekspedisi'] ?? null, $data['info_resi_kurir'] ?? null, $request->file('bukti'));
 
-        return redirect()->route('admin.orders.show', $order)->with('success', 'Pesanan selesai diserahterimakan.');
+        return redirect()->route('admin.orders.show', $order)->with('success', $order->refresh()->status_order === 'dikirim'
+            ? 'Pesanan dikirim. Menunggu konfirmasi penerimaan dari pelanggan.'
+            : 'Pesanan selesai diserahterimakan.');
     }
 }

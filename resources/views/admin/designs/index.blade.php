@@ -7,7 +7,7 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header :title="'Kerja Desain — '.$order->kode_order"
-            :subtitle="$po ? 'PO Penuh: unggah mockup untuk direview pelanggan.' : 'Makloon: periksa kelayakan teknis file produksi pelanggan.'">
+            :subtitle="$po ? 'PO Penuh: unggah mockup untuk direview pelanggan.' : 'Makloon: nilai kelayakan teknis file pelanggan (bukan ACC final). Admin tidak mengubah desain pelanggan.'">
             <x-slot name="actions"><a href="{{ route('admin.orders.show', $order) }}" class="btn-secondary">Kembali</a></x-slot>
         </x-page-header>
     </x-slot>
@@ -47,8 +47,8 @@
 
                             @if ($cek)
                                 <div class="mt-4 flex flex-wrap gap-2">
-                                    <form method="POST" action="{{ route('admin.designs.acc', $d) }}" onsubmit="return confirm('Nyatakan file layak dan kunci?')">@csrf
-                                        <button class="btn-primary"><x-icon name="check" class="h-4 w-4" /> ACC File Layak</button>
+                                    <form method="POST" action="{{ route('admin.designs.acc', $d) }}" onsubmit="return confirm('Nyatakan file layak teknis? ACC final tetap oleh pelanggan.')">@csrf
+                                        <button class="btn-primary"><x-icon name="check" class="h-4 w-4" /> Tandai Layak Teknis</button>
                                     </form>
                                     <button type="button" @click="revisi = !revisi" class="btn-secondary">Minta Perbaikan</button>
                                 </div>
@@ -56,6 +56,8 @@
                                     <x-form.textarea name="catatan_revisi" label="Alasan perbaikan (mis. file pecah, belum siap cetak)" required rows="3" />
                                     <button class="btn-primary btn-sm">Kirim ke Pelanggan</button>
                                 </form>
+                            @elseif (! $po && $d->tipe_file === 'file_produksi_makloon' && $d->status_desain === 'layak_teknis' && ! $acc)
+                                <p class="mt-3 text-xs text-slate-500">Sudah dinyatakan layak teknis. Menunggu ACC final pelanggan.</p>
                             @endif
                         </div>
                     </div>

@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
@@ -17,10 +16,12 @@ class Order extends Model
         'menunggu_desain' => 'Proses Desain',
         'cek_file' => 'Cek File',
         'revisi' => 'Revisi Desain',
+        'layak_teknis' => 'File Layak Teknis',
         'acc_desain' => 'Desain ACC',
-        'appointment' => 'Appointment & Deal',
+        'deal' => 'Deal',
         'pembuatan_sample' => 'Pembuatan Sample',
         'proses_produksi' => 'Proses Produksi',
+        'dikirim' => 'Dikirim',
         'selesai' => 'Selesai',
         'batal' => 'Batal',
     ];
@@ -28,7 +29,7 @@ class Order extends Model
     public const PAYMENT_LABEL = [
         'belum_bayar' => 'Belum Bayar',
         'dp_sebagian' => 'DP Sebagian',
-        'dp_lunas' => 'DP Lunas',
+        'dp_terpenuhi' => 'DP Terpenuhi',
         'lunas' => 'Lunas',
     ];
 
@@ -44,6 +45,8 @@ class Order extends Model
         'biaya_produksi', 'biaya_sample_awal', 'biaya_sample', 'biaya_ongkir',
         'metode_pengiriman', 'alamat_pengiriman', 'info_resi_kurir',
         'status_pembayaran', 'status_order', 'tanggal_tenggat',
+        'tanggal_deal', 'catatan_deal', 'kerusakan_dinotifikasi_at',
+        'ekspedisi', 'bukti_serah_terima', 'tanggal_serah_terima', 'tanggal_diterima',
     ];
 
     protected function casts(): array
@@ -57,6 +60,10 @@ class Order extends Model
             'biaya_sample' => 'float',
             'biaya_ongkir' => 'float',
             'tanggal_tenggat' => 'date',
+            'tanggal_deal' => 'datetime',
+            'kerusakan_dinotifikasi_at' => 'datetime',
+            'tanggal_serah_terima' => 'datetime',
+            'tanggal_diterima' => 'datetime',
         ];
     }
 
@@ -80,11 +87,6 @@ class Order extends Model
     public function designs(): HasMany
     {
         return $this->hasMany(OrderDesign::class)->orderBy('tipe_file')->orderBy('versi');
-    }
-
-    public function appointment(): HasOne
-    {
-        return $this->hasOne(Appointment::class);
     }
 
     public function materials(): HasMany
@@ -111,7 +113,7 @@ class Order extends Model
 
     public function scopeSudahDp(Builder $query): Builder
     {
-        return $query->whereIn('status_pembayaran', ['dp_lunas', 'lunas']);
+        return $query->whereIn('status_pembayaran', ['dp_terpenuhi', 'lunas']);
     }
 
     /* ---------------------------------------------------------------- Status */
@@ -136,21 +138,44 @@ class Order extends Model
         return self::PAYMENT_LABEL[$this->status_pembayaran] ?? $this->status_pembayaran;
     }
 
-    /** Deal dianggap tersimpan bila appointment berstatus 'selesai' (form Deal disimpan Admin). */
+    /** Deal dicatat langsung oleh Admin (PRD FR-05); ditandai oleh tanggal_deal. */
     public function sudahDeal(): bool
     {
-        return $this->appointment?->status_appointment === 'selesai';
+        return $this->tanggal_deal !== null;
     }
 
-    /** Guard rule pra-Deal: pelanggan/admin bebas mengubah rincian selama belum Deal. */
+    /** Guard rule pra-Deal: spesifikasi pelanggan hanya dapat diubah selama belum Deal (read-only sesudahnya). */
     public function bisaDiubah(): bool
     {
-        return ! $this->sudahDeal() && ! in_array($this->status_order, ['selesai', 'batal'], true);
+        return ! $this->sudahDeal() && ! in_array($this->status_order, ['selesai', 'batal', 'dikirim'], true);
     }
 
-    public function sudahDpLunas(): bool
+    public function sudahDpTerpenuhi(): bool
     {
-        return in_array($this->status_pembayaran, ['dp_lunas', 'lunas'], true);
+        return in_array($this->status_pembayaran, ['dp_terpenuhi', 'lunas'], true);
+    }
+
+    /** BR-13: kebutuhan bahan baku baru boleh dicatat setelah Deal dan DP terpenuhi. */
+    public function bolehInputBahan(): bool
+    {
+        return $this->sudahDeal() && $this->sudahDpTerpenuhi();
+    }
+
+    /** Ringkasan model pakaian dari seluruh baris ukuran, mis. "Kaos Polo + Celana Panjang". */
+    public function ringkasanProduk(): string
+    {
+        return $this->sizes->pluck('model_pakaian')->unique()->implode(' + ') ?: $this->jenis_produk;
+    }
+
+    /** BR-19: pelanggan baru melihat kerusakan setelah dokumentasi, penyesuaian & tagihan selesai. */
+    public function kerusakanTerlihatPelanggan(): bool
+    {
+        return $this->kerusakan_dinotifikasi_at !== null;
+    }
+
+    public function adaKerusakan(): bool
+    {
+        return $this->materials->contains(fn ($m) => $m->jumlah_rusak > 0);
     }
 
     public function desainFinal(): ?OrderDesign
@@ -208,6 +233,7 @@ class Order extends Model
         return $this->logs->where('tahapan', $tahapan)->last();
     }
 
+    /** QC dapat diulang (QC ulang) selama masih ada barang perbaikan; yang berlaku adalah QC terakhir. */
     public function logQcTerakhir(): ?ProductionLog
     {
         return $this->logTahapan('qc');
@@ -216,6 +242,20 @@ class Order extends Model
     public function sudahQc(): bool
     {
         return $this->logQcTerakhir() !== null;
+    }
+
+    public function perbaikanTersisa(): int
+    {
+        return (int) ($this->logQcTerakhir()?->jumlah_perbaikan ?? 0);
+    }
+
+    /** BR-22: serah terima / pengiriman hanya bila Lunas dan tidak ada barang perbaikan. */
+    public function siapSerahTerima(): bool
+    {
+        return $this->status_order === 'proses_produksi'
+            && $this->sudahQc()
+            && $this->perbaikanTersisa() === 0
+            && $this->status_pembayaran === 'lunas';
     }
 
     /** Log sample terakhir (pembuatan / revisi / acc). */
@@ -263,16 +303,14 @@ class Order extends Model
     /** @return array<int, array{label:string, done:bool, detail:?string}> */
     public function timeline(): array
     {
-        $this->loadMissing(['designs', 'appointment', 'logs']);
+        $this->loadMissing(['designs', 'logs']);
 
         $steps = [
             ['label' => 'Pesanan dibuat', 'done' => true, 'detail' => $this->created_at?->translatedFormat('d M Y')],
             ['label' => 'Desain di-ACC', 'done' => $this->sudahAccDesain(), 'detail' => null],
-            ['label' => 'Appointment dikonfirmasi', 'done' => in_array($this->appointment?->status_appointment, ['dikonfirmasi', 'selesai'], true),
-                'detail' => $this->appointment?->tanggal_temu?->translatedFormat('d M Y')],
             ['label' => 'Deal disepakati', 'done' => $this->sudahDeal(),
                 'detail' => $this->tanggal_tenggat ? 'Tenggat '.$this->tanggal_tenggat->translatedFormat('d M Y') : null],
-            ['label' => 'DP terverifikasi', 'done' => $this->sudahDpLunas(), 'detail' => null],
+            ['label' => 'DP terpenuhi', 'done' => $this->sudahDpTerpenuhi(), 'detail' => null],
         ];
 
         if ($this->butuh_sample) {
@@ -285,8 +323,13 @@ class Order extends Model
             'detail' => $tahap ? (config('konveksi.tahapan')[$tahap->tahapan] ?? null) : null];
         $steps[] = ['label' => 'Quality Control', 'done' => $this->sudahQc(), 'detail' => null];
         $steps[] = ['label' => 'Pelunasan', 'done' => $this->status_pembayaran === 'lunas', 'detail' => null];
-        $steps[] = ['label' => $this->metode_pengiriman === 'diantar_kurir' ? 'Dikirim' : 'Diambil', 'done' => $this->status_order === 'selesai',
-            'detail' => $this->info_resi_kurir];
+        if ($this->metode_pengiriman === 'diantar_kurir') {
+            $steps[] = ['label' => 'Dikirim', 'done' => in_array($this->status_order, ['dikirim', 'selesai'], true),
+                'detail' => $this->info_resi_kurir];
+            $steps[] = ['label' => 'Diterima pelanggan', 'done' => $this->status_order === 'selesai', 'detail' => null];
+        } else {
+            $steps[] = ['label' => 'Diambil', 'done' => $this->status_order === 'selesai', 'detail' => null];
+        }
 
         return $steps;
     }

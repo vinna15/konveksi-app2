@@ -22,7 +22,7 @@ class OrderCalculationTest extends TestCase
         $this->assertEquals(5920000, $order->hitungGrandTotal());
         $this->assertEquals(3000000, $order->hitungDPMinimal());
         $this->assertEquals(2920000, $order->sisaPelunasan());
-        $this->assertSame('dp_lunas', $order->status_pembayaran);
+        $this->assertSame('dp_terpenuhi', $order->status_pembayaran);
     }
 
     public function test_validasi_qc_harus_sama_dengan_total(): void

@@ -32,7 +32,6 @@
         <div class="flex flex-wrap gap-3">
             <a href="{{ route('reports.index') }}" class="btn-primary">Buka Laporan Lengkap</a>
             <a href="{{ route('owner.monitoring.index') }}" class="btn-secondary">Monitoring Pesanan</a>
-            <a href="{{ route('owner.staff.index') }}" class="btn-secondary">Kelola Staf</a>
         </div>
     </div>
 </x-app-layout>

@@ -19,6 +19,13 @@ class MasterMaterial extends Model
         return $query->where('status_aktif', true);
     }
 
+    /** BR-24: tidak boleh dihapus bila sudah dipakai pesanan. */
+    public function dipakai(): bool
+    {
+        return Order::where('preferensi_material_id', $this->id)->exists()
+            || OrderMaterial::where('material_id', $this->id)->exists();
+    }
+
     public function kategoriLabel(): string
     {
         return config('konveksi.kategori_bahan')[$this->kategori_bahan] ?? $this->kategori_bahan;

@@ -27,7 +27,7 @@
                 <label class="label" for="pembayaran">Pembayaran</label>
                 <select id="pembayaran" name="pembayaran" class="field">
                     <option value="">Semua</option>
-                    @foreach (['belum_bayar' => 'Belum Bayar', 'dp_sebagian' => 'DP Sebagian', 'dp_lunas' => 'DP Lunas', 'lunas' => 'Lunas'] as $k => $v)<option value="{{ $k }}" @selected(request('pembayaran') === $k)>{{ $v }}</option>@endforeach
+                    @foreach (['belum_bayar' => 'Belum Bayar', 'dp_sebagian' => 'DP Sebagian', 'dp_terpenuhi' => 'DP Terpenuhi', 'lunas' => 'Lunas'] as $k => $v)<option value="{{ $k }}" @selected(request('pembayaran') === $k)>{{ $v }}</option>@endforeach
                 </select>
             </div>
             <button class="btn-secondary">Terapkan</button>

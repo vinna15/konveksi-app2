@@ -23,7 +23,7 @@ class OrderPolicy
         return $user->isAdmin() || ($user->isPelanggan() && $order->customer_id === $user->id);
     }
 
-    /** Aksi pelanggan pada pesanan miliknya (ACC desain, appointment, bayar, review sample). */
+    /** Aksi pelanggan pada pesanan miliknya (ACC desain, bayar, review sample, konfirmasi penerimaan). */
     public function act(User $user, Order $order): bool
     {
         return $user->isPelanggan() && $order->customer_id === $user->id;

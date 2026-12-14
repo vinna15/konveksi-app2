@@ -9,7 +9,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => redirect()->route('login'));
+Route::get('/', fn() => redirect()->route('login'));
 
 Route::middleware('auth')->group(function () {
     // Pengalihan ke dashboard sesuai role (nama "dashboard" dipakai oleh Breeze)
@@ -25,6 +25,8 @@ Route::middleware('auth')->group(function () {
 
     // Laporan: Owner & Admin
     Route::get('/laporan', [ReportController::class, 'index'])->middleware('role:admin,owner')->name('reports.index');
+    Route::get('/laporan/pdf', [ReportController::class, 'pdf'])->middleware('role:admin,owner')->name('reports.pdf');
+    Route::get('/laporan/excel', [ReportController::class, 'excel'])->middleware('role:admin,owner')->name('reports.excel');
 });
 
 /* ======================================================================== PELANGGAN */
@@ -39,9 +41,8 @@ Route::middleware(['auth', 'role:pelanggan'])->prefix('pelanggan')->name('custom
     Route::post('desain/{design}/acc', [Customer\DesignController::class, 'acc'])->name('designs.acc');
     Route::post('desain/{design}/revisi', [Customer\DesignController::class, 'revision'])->name('designs.revision');
 
-    // Appointment
-    Route::get('orders/{order}/appointment', [Customer\AppointmentController::class, 'edit'])->name('appointments.edit');
-    Route::post('orders/{order}/appointment', [Customer\AppointmentController::class, 'store'])->name('appointments.store');
+    // Konfirmasi penerimaan (pengiriman kurir)
+    Route::post('orders/{order}/terima', [Customer\OrderController::class, 'receive'])->name('orders.receive');
 
     // Pembayaran
     Route::get('orders/{order}/pembayaran', [Customer\PaymentController::class, 'index'])->name('payments.index');
@@ -58,9 +59,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/', Admin\DashboardController::class)->name('dashboard');
 
     // Master data
-    Route::resource('materials', Admin\MasterMaterialController::class)->except(['show', 'destroy']);
+    Route::resource('materials', Admin\MasterMaterialController::class)->except(['show']);
     Route::patch('materials/{material}/toggle', [Admin\MasterMaterialController::class, 'toggle'])->name('materials.toggle');
-    Route::resource('sizes', Admin\MasterSizeController::class)->except(['show', 'destroy']);
+    Route::resource('sizes', Admin\MasterSizeController::class)->except(['show']);
     Route::patch('sizes/{size}/toggle', [Admin\MasterSizeController::class, 'toggle'])->name('sizes.toggle');
 
     // Pesanan
@@ -72,13 +73,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('desain/{design}/revisi', [Admin\DesignController::class, 'revision'])->name('designs.revision');
     Route::post('desain/{design}/acc', [Admin\DesignController::class, 'acc'])->name('designs.acc');
 
-    // Appointment & Deal
-    Route::get('appointments', [Admin\AppointmentController::class, 'index'])->name('appointments.index');
-    Route::get('orders/{order}/appointment', [Admin\AppointmentController::class, 'show'])->name('appointments.show');
-    Route::post('orders/{order}/appointment', [Admin\AppointmentController::class, 'store'])->name('appointments.store');
-    Route::post('orders/{order}/appointment/konfirmasi', [Admin\AppointmentController::class, 'confirm'])->name('appointments.confirm');
-    Route::post('orders/{order}/appointment/reschedule', [Admin\AppointmentController::class, 'reschedule'])->name('appointments.reschedule');
-    Route::post('orders/{order}/deal', [Admin\AppointmentController::class, 'deal'])->name('appointments.deal');
+    // Deal (dicatat langsung oleh Admin)
+    Route::get('deal', [Admin\DealController::class, 'index'])->name('deals.index');
+    Route::get('orders/{order}/deal', [Admin\DealController::class, 'show'])->name('deals.show');
+    Route::post('orders/{order}/deal', [Admin\DealController::class, 'store'])->name('deals.store');
 
     // Kebutuhan bahan per order
     Route::get('orders/{order}/bahan', [Admin\OrderMaterialController::class, 'index'])->name('order-materials.index');
@@ -119,8 +117,6 @@ Route::middleware(['auth', 'role:owner'])->prefix('owner')->name('owner.')->grou
 
     Route::get('monitoring', [Owner\MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('monitoring/{order}', [Owner\MonitoringController::class, 'show'])->name('monitoring.show');
-
-    Route::resource('staff', Owner\StaffController::class)->except('show')->parameters(['staff' => 'staff']);
 });
 
-require __DIR__.'/auth.php';
+require __DIR__ . '/auth.php';

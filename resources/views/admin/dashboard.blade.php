@@ -1,8 +1,8 @@
 <x-app-layout>
     <div class="space-y-6">
         <x-greeting :nama="auth()->user()->nama"
-            :sub="($kpi['verifikasi'] + $kpi['jadwal'] + $kpi['desain']) > 0
-                ? 'Ada '.($kpi['verifikasi'] + $kpi['jadwal'] + $kpi['desain']).' tugas menunggu: desain, jadwal, atau verifikasi pembayaran.'
+            :sub="($kpi['verifikasi'] + $kpi['deal'] + $kpi['desain']) > 0
+                ? 'Ada '.($kpi['verifikasi'] + $kpi['deal'] + $kpi['desain']).' tugas menunggu: desain, Deal, atau verifikasi pembayaran.'
                 : 'Semua antrean tugas utama sudah bersih.'" />
 
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -18,8 +18,8 @@
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <x-stat-card :value="$kpi['verifikasi']" label="Verifikasi bayar" hint="Bukti transfer menunggu cek" :href="route('admin.payments.index')" tone="alert" icon="wallet" />
                 <x-stat-card :value="$kpi['desain']" label="Kerja desain" hint="Mockup / cek file / revisi" :href="route('admin.orders.index', ['status' => 'menunggu_desain'])" tone="alert" icon="palette" />
-                <x-stat-card :value="$kpi['jadwal']" label="Konfirmasi jadwal" hint="Appointment menunggu respon" :href="route('admin.appointments.index')" icon="calendar" />
-                <x-stat-card :value="$kpi['deal']" label="Deal belum disimpan" hint="Appointment sudah dikonfirmasi" :href="route('admin.appointments.index')" icon="check" />
+                <x-stat-card :value="$kpi['deal']" label="Siap dicatat Deal" hint="Desain sudah di-ACC pelanggan" :href="route('admin.deals.index')" icon="check" />
+                <x-stat-card :value="$kpi['input_bahan']" label="Input kebutuhan bahan" hint="Deal & DP terpenuhi, bahan belum dicatat" :href="route('admin.orders.index')" icon="layers" />
                 <x-stat-card :value="$kpi['belanja']" label="Perlu dibeli" hint="Item bahan belum dibelanjakan" :href="route('admin.shopping.index')" tone="alert" icon="cart" />
                 <x-stat-card :value="$kpi['sample']" label="Pembuatan sample" hint="Sample sedang berjalan" :href="route('admin.production.index')" icon="scissors" />
                 <x-stat-card :value="$kpi['produksi']" label="Dalam produksi" hint="Potong, sablon, jahit" :href="route('admin.production.index')" icon="package" />

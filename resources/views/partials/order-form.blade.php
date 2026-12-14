@@ -1,6 +1,6 @@
 {{--
   Formulir pesanan satu pintu (PO Penuh & Makloon), dipakai Pelanggan dan Admin.
-  Variabel: $order (null saat buat baru), $action, $materials, $produkList, $warnaList, $varianList, $customers (opsional, Admin), $batal (URL tombol batal)
+  Variabel: $order (null saat buat baru), $action, $materials, $kategoriList, $dimensiConfig, $modelPerKategori, $warnaList, $varianList, $customers (opsional, Admin), $batal (URL tombol batal)
 --}}
 @php
     $edit = $order !== null;
@@ -18,8 +18,10 @@
 
     $barisUkuran = old('sizes', $edit
         ? $order->sizes->map(fn ($s) => [
+            'kategori_produk' => $s->kategori_produk, 'model_pakaian' => $s->model_pakaian,
             'standar_ukuran' => $s->standar_ukuran, 'ukuran' => $s->ukuran, 'varian' => $s->varian,
             'lingkar_dada' => $s->lingkar_dada, 'panjang_baju' => $s->panjang_baju, 'panjang_lengan' => $s->panjang_lengan,
+            'lingkar_pinggang' => $s->lingkar_pinggang, 'lingkar_pinggul' => $s->lingkar_pinggul, 'panjang_bawahan' => $s->panjang_bawahan,
             'jumlah_awal' => $s->jumlah_awal,
         ])->all()
         : []);
@@ -28,7 +30,9 @@
 
     $cfg = [
         'url' => route('size-options'),
-        'jenisProduk' => old('jenis_produk', $edit ? $order->jenis_produk : ''),
+        'dimensi' => $dimensiConfig,
+        'models' => $modelPerKategori,
+        'varian' => $varianList,
         'bahan' => (string) $bahanPilihan,
         'warnaUtama' => (string) $wUtama,
         'warnaKombinasi' => (string) $wKomb,
@@ -37,7 +41,7 @@
     ];
 @endphp
 
-<form method="POST" action="{{ $action }}" enctype="multipart/form-data" x-data="orderForm(@json($cfg))" class="space-y-6">
+<form method="POST" action="{{ $action }}" enctype="multipart/form-data" x-data='orderForm(@json($cfg))' class="space-y-6">
     @csrf
     @if ($edit) @method('PUT') @endif
 
@@ -77,15 +81,8 @@
 
     {{-- 2. Produk, bahan & warna --}}
     <x-card>
-        <x-slot name="title">2. Produk, Bahan & Warna</x-slot>
+        <x-slot name="title">2. Bahan & Warna</x-slot>
         <div class="grid gap-5 md:grid-cols-2">
-            <x-form.select name="jenis_produk" label="Model pakaian" required placeholder="Pilih model"
-                :options="collect($produkList)->mapWithKeys(fn ($p) => [$p => $p])->all()"
-                x-model="jenisProduk" x-on:change="changeProduk()"
-                hint="Dimensi standar diambil dari Standar Ukuran sesuai model pakaian." />
-
-            <div class="hidden md:block"></div>
-
             <div>
                 <label for="bahan_pilihan" class="label">Jenis bahan <span class="text-red-500">*</span></label>
                 <select id="bahan_pilihan" name="bahan_pilihan" x-model="bahan" class="field" required>
@@ -136,7 +133,7 @@
 
             <x-form.checkbox name="butuh_sample" label="Buat 1 pcs sample sebelum produksi massal"
                 :checked="$edit ? $order->butuh_sample : false"
-                hint="Maksimal 2x revisi gratis. Biaya sample disepakati saat appointment." class="md:col-span-2" />
+                hint="Maksimal 2x revisi gratis. Biaya sample disepakati saat Deal." class="md:col-span-2" />
         </div>
     </x-card>
 
@@ -144,6 +141,7 @@
     <x-card flush>
         <x-slot name="title">3. Rincian Ukuran & Jumlah</x-slot>
         <x-slot name="actions">
+            <button type="button" @click="addBawahan()" class="btn-secondary btn-sm"><x-icon name="plus" class="h-4 w-4" /> Tambah bawahan (setelan)</button>
             <button type="button" @click="add()" class="btn-secondary btn-sm"><x-icon name="plus" class="h-4 w-4" /> Tambah ukuran</button>
         </x-slot>
 
@@ -156,23 +154,40 @@
         @endif
 
         <div class="overflow-x-auto">
-            <table class="tbl min-w-[860px]">
+            <table class="tbl min-w-[1100px]">
                 <thead>
                     <tr>
-                        <th>Standar</th><th>Ukuran</th><th>Varian</th>
-                        <th class="num">Lingkar dada (cm)</th><th class="num">Panjang baju (cm)</th><th class="num">Panjang lengan (cm)</th>
-                        <th class="num">Jumlah (pcs)</th><th></th>
+                        <th>Kategori</th><th>Model pakaian</th><th>Standar</th><th>Ukuran</th><th>Varian</th>
+                        <th>Dimensi (cm)</th><th class="num">Jumlah (pcs)</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
                     <template x-for="(row, i) in rows" :key="i">
-                        <tr>
+                        <tr class="align-top">
+                            <td>
+                                <select :name="`sizes[${i}][kategori_produk]`" x-model="row.kategori_produk" @change="changeKategori(row)" class="field">
+                                    @foreach ($kategoriList as $kode => $label)<option value="{{ $kode }}">{{ $label }}</option>@endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <select x-model="row.model_sel" @change="onModel(row)" class="field" :required="row.model_sel !== '__manual'">
+                                    <option value="">Pilih model</option>
+                                    <template x-for="m in modelList(row)" :key="m">
+                                        <option :value="m" :selected="m === row.model_sel" x-text="m"></option>
+                                    </template>
+                                    <option value="__manual" :selected="row.model_sel === '__manual'">Lainnya (ketik manual)</option>
+                                </select>
+                                <input type="text" x-show="row.model_sel === '__manual'" x-cloak x-model="row.model_pakaian" maxlength="100"
+                                       placeholder="Ketik model pakaian" class="field mt-2" :required="row.model_sel === '__manual'">
+                                <input type="hidden" :name="`sizes[${i}][model_pakaian]`" :value="row.model_pakaian">
+                            </td>
                             <td>
                                 <select :name="`sizes[${i}][standar_ukuran]`" x-model="row.standar_ukuran" @change="changeStandar(row)" class="field">
                                     <option value="indo">Indonesia</option>
                                     <option value="luar_negeri">US / EU</option>
                                     <option value="custom">Custom</option>
                                 </select>
+                                <p x-show="isManualModel(row)" x-cloak class="mt-1 text-[11px] text-slate-500">Model manual memakai ukuran Custom.</p>
                             </td>
                             <td>
                                 <template x-if="row.standar_ukuran !== 'custom'">
@@ -188,13 +203,29 @@
                                 </template>
                             </td>
                             <td>
-                                <select :name="`sizes[${i}][varian]`" x-model="row.varian" class="field">
-                                    @foreach ($varianList as $v)<option value="{{ $v }}">{{ $v }}</option>@endforeach
+                                <select x-model="row.varian_sel" @change="onVarian(row)" class="field">
+                                    <option value="">Tanpa varian</option>
+                                    <template x-for="v in varianList(row)" :key="v">
+                                        <option :value="v" :selected="v === row.varian_sel" x-text="v"></option>
+                                    </template>
+                                    <option value="__manual" :selected="row.varian_sel === '__manual'">Lainnya (ketik manual)</option>
                                 </select>
+                                <input type="text" x-show="row.varian_sel === '__manual'" x-cloak x-model="row.varian" maxlength="50"
+                                       placeholder="Ketik varian" class="field mt-2" :required="row.varian_sel === '__manual'">
+                                <input type="hidden" :name="`sizes[${i}][varian]`" :value="row.varian">
                             </td>
-                            <td><input type="number" step="0.01" min="0" :name="`sizes[${i}][lingkar_dada]`" x-model="row.lingkar_dada" :readonly="row.standar_ukuran !== 'custom'" :class="row.standar_ukuran !== 'custom' ? 'bg-slate-50' : ''" class="field num"></td>
-                            <td><input type="number" step="0.01" min="0" :name="`sizes[${i}][panjang_baju]`" x-model="row.panjang_baju" :readonly="row.standar_ukuran !== 'custom'" :class="row.standar_ukuran !== 'custom' ? 'bg-slate-50' : ''" class="field num"></td>
-                            <td><input type="number" step="0.01" min="0" :name="`sizes[${i}][panjang_lengan]`" x-model="row.panjang_lengan" :readonly="row.standar_ukuran !== 'custom'" :class="row.standar_ukuran !== 'custom' ? 'bg-slate-50' : ''" class="field num"></td>
+                            <td>
+                                <div class="flex flex-wrap gap-2">
+                                    <template x-for="f in fields(row)" :key="f.kolom">
+                                        <label class="block w-28">
+                                            <span class="block text-[11px] text-slate-500" x-text="f.label"></span>
+                                            <input type="number" step="0.01" min="0" :name="`sizes[${i}][${f.kolom}]`" x-model="row[f.kolom]"
+                                                   :readonly="row.standar_ukuran !== 'custom'"
+                                                   :class="row.standar_ukuran !== 'custom' ? 'bg-slate-50' : ''" class="field num">
+                                        </label>
+                                    </template>
+                                </div>
+                            </td>
                             <td><input type="number" min="1" :name="`sizes[${i}][jumlah_awal]`" x-model="row.jumlah_awal" class="field num w-24" required></td>
                             <td class="text-right">
                                 <button type="button" @click="remove(i)" class="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-700" title="Hapus baris"><x-icon name="trash" class="h-4 w-4" /></button>
@@ -212,8 +243,8 @@
             </table>
         </div>
         <p class="border-t border-brand-line px-5 py-3 text-xs text-slate-500">
-            Dimensi standar Indonesia / US-EU terisi otomatis dan disimpan sebagai snapshot. Pilih <strong>Custom</strong> untuk mengisi dimensi manual.
-            Minimum pesanan mengikuti kesepakatan dengan konveksi. Harga per ukuran ditetapkan saat Deal.
+            Kolom dimensi menyesuaikan kategori (Atasan, Bawahan, Terusan). Untuk <strong>Setelan</strong>, tambahkan baris Atasan dan baris Bawahan dalam satu pesanan.
+            Dimensi standar terisi otomatis dari Standar Ukuran dan disimpan sebagai snapshot; pilih <strong>Custom</strong> untuk mengisi manual. Harga per ukuran ditetapkan saat Deal.
         </p>
     </x-card>
 

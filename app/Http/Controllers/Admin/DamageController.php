@@ -28,13 +28,13 @@ class DamageController extends Controller
     {
         $data = $request->validate([
             'foto_kerusakan' => ['required', 'file', 'max:5120', 'extensions:jpg,jpeg,png'],
-            'jumlah_rusak' => ['required', 'string', 'max:50'],
+            'jumlah_rusak' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'catatan_kerusakan' => ['required', 'string', 'max:2000'],
         ]);
 
-        $this->production->dokumentasiKerusakan($material, $request->file('foto_kerusakan'), $data['jumlah_rusak'], $data['catatan_kerusakan']);
+        $this->production->dokumentasiKerusakan($material, $request->file('foto_kerusakan'), (float) $data['jumlah_rusak'], $data['catatan_kerusakan']);
 
-        return back()->with('success', 'Kerusakan bahan didokumentasikan. Pelanggan dapat melihat bukti pada halaman pesanannya.');
+        return back()->with('success', 'Kerusakan didokumentasikan. Lanjutkan dengan penyesuaian kuantitas; pelanggan baru diberi tahu setelah itu.');
     }
 
     public function adjust(Request $request, Order $order): RedirectResponse
@@ -46,6 +46,6 @@ class DamageController extends Controller
 
         $this->production->sesuaikanKuantitas($order, $data['jumlah_akhir']);
 
-        return back()->with('success', 'Kuantitas akhir disesuaikan. Biaya produksi dan sisa pelunasan dihitung ulang.');
+        return back()->with('success', 'Kuantitas akhir disesuaikan, tagihan dihitung ulang, dan pelanggan kini dapat melihat informasi kerusakan.');
     }
 }

@@ -20,7 +20,7 @@ class PaymentController extends Controller
     public function index(Order $order): View
     {
         Gate::authorize('view', $order);
-        $order->load(['sizes', 'payments', 'appointment', 'logs']);
+        $order->load(['sizes', 'payments', 'logs']);
 
         return view('customer.payments.index', compact('order'));
     }
@@ -32,7 +32,7 @@ class PaymentController extends Controller
         $data = $request->validate([
             'jenis_pembayaran' => ['required', 'in:dp,termin_tambahan,pelunasan'],
             'nominal_bayar' => ['required', 'numeric', 'min:1', 'max:9999999999'],
-            'metode_bayar' => ['required', 'in:transfer_bank,qris'],
+            'metode_bayar' => ['required', 'in:transfer_bank'],
             'bukti_transfer' => ['required', 'file', 'max:5120', 'extensions:jpg,jpeg,png,pdf'],
         ]);
 

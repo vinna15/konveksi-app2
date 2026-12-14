@@ -10,9 +10,9 @@ class OrderMaterial extends Model
 {
     public const STATUS_LABEL = [
         'perlu_dibeli' => 'Perlu Dibeli',
-        'sudah_dibeli' => 'Sudah Dibeli',
+        'dibeli_sebagian' => 'Dibeli Sebagian',
+        'terpenuhi' => 'Terpenuhi',
         'diterima_dari_pelanggan' => 'Diterima dari Pelanggan',
-        'bahan_rusak' => 'Bahan Rusak',
     ];
 
     public const SUMBER_LABEL = [
@@ -22,13 +22,18 @@ class OrderMaterial extends Model
 
     protected $fillable = [
         'order_id', 'material_id', 'nama_bahan', 'merek_bahan', 'kategori_bahan',
-        'jumlah_kebutuhan', 'sumber_bahan', 'biaya_belanja', 'foto_nota',
+        'jumlah_kebutuhan', 'satuan', 'jumlah_dibeli', 'sumber_bahan', 'biaya_belanja', 'foto_nota',
         'jumlah_rusak', 'foto_kerusakan', 'catatan_kerusakan', 'status_pengadaan',
     ];
 
     protected function casts(): array
     {
-        return ['biaya_belanja' => 'float'];
+        return [
+            'jumlah_kebutuhan' => 'float',
+            'jumlah_dibeli' => 'float',
+            'jumlah_rusak' => 'float',
+            'biaya_belanja' => 'float',
+        ];
     }
 
     public function order(): BelongsTo
@@ -66,8 +71,37 @@ class OrderMaterial extends Model
         return $this->foto_kerusakan ? Storage::disk('public')->url($this->foto_kerusakan) : null;
     }
 
+    /** Sisa yang masih harus dibeli = kebutuhan - sudah dibeli (PRD 3.4). */
+    public function sisaBeli(): float
+    {
+        if ($this->sumber_bahan !== 'belanja_konveksi') {
+            return 0.0;
+        }
+
+        return max(0.0, round($this->jumlah_kebutuhan - $this->jumlah_dibeli, 2));
+    }
+
+    /** Kerusakan terdokumentasi bila ada jumlah rusak (foto + penyebab diwajibkan saat input). */
     public function rusak(): bool
     {
-        return $this->status_pengadaan === 'bahan_rusak';
+        return $this->jumlah_rusak > 0;
+    }
+
+    /** Status pengadaan mengikuti jumlah dibeli terhadap kebutuhan. */
+    public function segarkanStatus(): void
+    {
+        if ($this->sumber_bahan === 'bawaan_pelanggan') {
+            $status = 'diterima_dari_pelanggan';
+        } elseif ($this->jumlah_dibeli <= 0) {
+            $status = 'perlu_dibeli';
+        } elseif ($this->jumlah_dibeli < $this->jumlah_kebutuhan) {
+            $status = 'dibeli_sebagian';
+        } else {
+            $status = 'terpenuhi';
+        }
+
+        if ($this->status_pengadaan !== $status) {
+            $this->update(['status_pengadaan' => $status]);
+        }
     }
 }

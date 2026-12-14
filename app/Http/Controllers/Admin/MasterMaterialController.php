@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** UC-15: Kelola Master Katalog Bahan (tambah, ubah, nonaktifkan). */
+/** UC-15: Kelola Master Katalog Bahan (tambah, ubah, hapus dengan konfirmasi, nonaktifkan). */
 class MasterMaterialController extends Controller
 {
     public function index(Request $request): View
@@ -45,6 +45,18 @@ class MasterMaterialController extends Controller
         $material->update($this->validasi($request));
 
         return redirect()->route('admin.materials.index')->with('success', 'Katalog bahan diperbarui.');
+    }
+
+    /** BR-24 / AC40: hapus dengan konfirmasi di UI; ditolak bila sudah dipakai pesanan. */
+    public function destroy(MasterMaterial $material): RedirectResponse
+    {
+        if ($material->dipakai()) {
+            return back()->withErrors(['aksi' => "Bahan {$material->nama_bahan} sudah dipakai pada pesanan sehingga tidak dapat dihapus. Nonaktifkan saja."]);
+        }
+
+        $material->delete();
+
+        return redirect()->route('admin.materials.index')->with('success', 'Bahan dihapus dari katalog.');
     }
 
     public function toggle(MasterMaterial $material): RedirectResponse

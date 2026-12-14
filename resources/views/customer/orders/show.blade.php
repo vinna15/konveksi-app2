@@ -8,25 +8,32 @@
     if (! $order->isPo() && $order->status_order === 'revisi') {
         $aksi[] = ['Unggah Perbaikan File', route('customer.designs.index', $order), 'Admin meminta perbaikan file desain.'];
     }
-    if ($order->sudahAccDesain() && ! $order->sudahDeal() && (! $order->appointment || $order->appointment->status_appointment === 'reschedule')) {
-        $aksi[] = ['Jadwalkan Appointment', route('customer.appointments.edit', $order), 'Desain sudah di-ACC. Pilih jadwal temu.'];
+    if (! $order->isPo() && $order->status_order === 'layak_teknis') {
+        $aksi[] = ['Review & ACC File', route('customer.designs.index', $order), 'Admin menyatakan file layak teknis. Keputusan ACC final ada pada Anda.'];
     }
-    if ($order->sudahDeal() && ! $order->sudahDpLunas() && ! in_array($order->status_order, ['selesai', 'batal'])) {
-        $aksi[] = ['Konfirmasi Pembayaran DP', route('customer.payments.index', $order), 'Deal tersimpan. DP minimal '.\App\Support\Format::rupiah($order->hitungDPMinimal()).'.'];
+    if ($order->sudahAccDesain() && ! $order->sudahDeal()) {
+        $aksi[] = ['Menunggu Deal', route('customer.designs.index', $order), 'Desain sudah di-ACC. Admin akan mencatat Deal (harga, tenggat, pengiriman) bersama Anda.'];
+    }
+    if ($order->sudahDeal() && ! $order->sudahDpTerpenuhi() && ! in_array($order->status_order, ['selesai', 'batal'])) {
+        $aksi[] = ['Konfirmasi Pembayaran DP', route('customer.payments.index', $order), 'Deal tercatat. DP minimal '.\App\Support\Format::rupiah($order->hitungDPMinimal()).'.'];
     }
     if ($order->sampleMenungguReview()) {
         $aksi[] = ['Review Sample', route('customer.samples.show', $order), 'Sample menunggu keputusan Anda.'];
     }
-    if ($order->sudahQc() && $order->status_pembayaran !== 'lunas' && $order->status_order !== 'selesai') {
+    if ($order->status_order === 'dikirim') {
+        $aksi[] = ['Konfirmasi Penerimaan', '#konfirmasi-terima', 'Pesanan dikirim'.($order->info_resi_kurir ? ' ('.$order->ekspedisi.' '.$order->info_resi_kurir.')' : '').'. Konfirmasi setelah barang Anda terima.'];
+    }
+    if ($order->sudahQc() && $order->status_pembayaran !== 'lunas' && ! in_array($order->status_order, ['selesai', 'dikirim'])) {
         $aksi[] = ['Bayar Pelunasan', route('customer.payments.index', $order), 'Produk selesai QC. Sisa '.\App\Support\Format::rupiah($order->sisaPelunasan()).'.'];
     }
 
-    $bahanRusak = $order->materials->where('status_pengadaan', 'bahan_rusak');
+    // BR-19: informasi kerusakan baru tampil setelah dokumentasi, penyesuaian & tagihan selesai
+    $bahanRusak = $order->kerusakanTerlihatPelanggan() ? $order->materials->where('jumlah_rusak', '>', 0) : collect();
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
-        <x-page-header :title="$order->kode_order" :subtitle="$order->jenisLabel().' · '.$order->jenis_produk">
+        <x-page-header :title="$order->kode_order" :subtitle="$order->jenisLabel().' · '.$order->ringkasanProduk()">
             <x-slot name="actions">
                 <x-status-badge group="order" :value="$order->status_order" :label="$order->statusLabel()" />
                 <x-status-badge group="payment" :value="$order->status_pembayaran" :label="$order->paymentLabel()" />
@@ -48,7 +55,15 @@
                         <p class="text-sm font-semibold text-brand-navy">{{ $label }}</p>
                         <p class="text-xs text-brand-navy/80">{{ $ket }}</p>
                     </div>
-                    <a href="{{ $url }}" class="btn-primary">Buka</a>
+                    @if ($url === '#konfirmasi-terima')
+                        <form id="konfirmasi-terima" method="POST" action="{{ route('customer.orders.receive', $order) }}"
+                              onsubmit="return confirm('Konfirmasi bahwa pesanan sudah Anda terima?')">
+                            @csrf
+                            <button class="btn-primary">Pesanan Sudah Diterima</button>
+                        </form>
+                    @else
+                        <a href="{{ $url }}" class="btn-primary">Buka</a>
+                    @endif
                 </div>
             @endforeach
         </div>
@@ -86,7 +101,7 @@
             @if ($bahanRusak->isNotEmpty())
                 <x-card>
                     <x-slot name="title">Dokumentasi Kerusakan Bahan</x-slot>
-                    <p class="-mt-2 mb-4 text-xs text-slate-500">Ditemukan cacat pada bahan baku. Jumlah produk dan tagihan disesuaikan secara proporsional.</p>
+                    <p class="-mt-2 mb-4 text-xs text-slate-500">Ditemukan cacat pada bahan baku. Jumlah produk akhir dan tagihan sudah disesuaikan (lihat rincian di atas).</p>
                     <div class="grid gap-4 sm:grid-cols-2">
                         @foreach ($bahanRusak as $b)
                             <div class="rounded-lg border border-red-200 bg-[#FEE2E2]/40 p-4">
@@ -94,7 +109,7 @@
                                     <a href="{{ $b->fotoKerusakanUrl() }}" target="_blank"><img src="{{ $b->fotoKerusakanUrl() }}" alt="Foto kerusakan" class="mb-3 h-40 w-full rounded-lg object-cover"></a>
                                 @endif
                                 <p class="text-sm font-medium text-brand-ink">{{ $b->nama_bahan }}</p>
-                                <p class="text-xs text-slate-600">Jumlah rusak: {{ $b->jumlah_rusak }}</p>
+                                <p class="text-xs text-slate-600">Jumlah rusak: {{ rtrim(rtrim(number_format($b->jumlah_rusak, 2, ',', '.'), '0'), ',') }} {{ $b->satuan }}</p>
                                 <p class="mt-1 text-xs text-slate-600">{{ $b->catatan_kerusakan }}</p>
                             </div>
                         @endforeach

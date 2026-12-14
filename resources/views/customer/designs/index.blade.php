@@ -7,12 +7,9 @@
 <x-app-layout>
     <x-slot name="header">
         <x-page-header :title="'Review & ACC Desain — '.$order->kode_order"
-            :subtitle="$po ? 'Tinjau mockup dari desainer. Setelah di-ACC, desain terkunci.' : 'Admin memeriksa kelayakan teknis file Anda. Unggah perbaikan bila diminta.'">
+            :subtitle="$po ? 'Tinjau mockup dari desainer. Setelah di-ACC, desain terkunci.' : 'Admin memeriksa kelayakan teknis file Anda; ACC final tetap keputusan Anda.'">
             <x-slot name="actions">
                 <a href="{{ route('customer.orders.show', $order) }}" class="btn-secondary">Kembali</a>
-                @if ($acc && ! $order->sudahDeal())
-                    <a href="{{ route('customer.appointments.edit', $order) }}" class="btn-primary">Jadwalkan Appointment</a>
-                @endif
             </x-slot>
         </x-page-header>
     </x-slot>
@@ -26,6 +23,7 @@
     <div class="space-y-4">
         @forelse ($tampil as $d)
             @php($menunggu = $d->status_desain === 'menunggu_review' && ! $acc)
+            @php($siapAccMakloon = $d->status_desain === 'layak_teknis' && ! $acc)
             <x-card x-data="{ revisi: false }">
                 <div class="flex flex-col gap-5 md:flex-row">
                     <div class="md:w-56">
@@ -73,6 +71,20 @@
                                 <x-form.textarea name="catatan_revisi" label="Catatan revisi" required rows="3" />
                                 <button class="btn-primary btn-sm">Kirim Catatan Revisi</button>
                             </form>
+                        @endif
+
+                        {{-- Makloon: ACC final hanya setelah Admin menyatakan layak teknis (AC33) --}}
+                        @if (! $po && $d->tipe_file === 'file_produksi_makloon')
+                            @if ($siapAccMakloon)
+                                <p class="mt-3 text-xs text-slate-600">Admin menyatakan file ini layak teknis. Anda dapat meng-ACC final atau mengunggah versi baru.</p>
+                                <form method="POST" action="{{ route('customer.designs.acc', $d) }}" class="mt-3"
+                                      onsubmit="return confirm('ACC file final? Setelah di-ACC file terkunci.')">
+                                    @csrf
+                                    <button class="btn-primary"><x-icon name="check" class="h-4 w-4" /> ACC File Final</button>
+                                </form>
+                            @elseif ($menunggu)
+                                <p class="mt-3 text-xs text-slate-500">Menunggu pengecekan kelayakan teknis oleh Admin. ACC belum dapat dilakukan.</p>
+                            @endif
                         @endif
                     </div>
                 </div>

@@ -2,13 +2,13 @@
     $st = $order->status_order;
     $mockupMenunggu = $order->isPo() && ! $order->sudahAccDesain();
     $fileMakloonMasuk = ! $order->isPo() && ! $order->sudahAccDesain() && $order->designs->where('tipe_file', 'file_produksi_makloon')->isNotEmpty();
-    $bahanRusak = $order->materials->where('status_pengadaan', 'bahan_rusak');
+    $bahanRusak = $order->materials->where('jumlah_rusak', '>', 0);
     $sudahQc = $order->sudahQc();
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
-        <x-page-header :title="$order->kode_order" :subtitle="$order->customer?->nama.' · '.$order->jenisLabel().' · '.$order->jenis_produk">
+        <x-page-header :title="$order->kode_order" :subtitle="$order->customer?->nama.' · '.$order->jenisLabel().' · '.$order->ringkasanProduk()">
             <x-slot name="actions">
                 <x-status-badge group="order" :value="$st" :label="$order->statusLabel()" />
                 <x-status-badge group="payment" :value="$order->status_pembayaran" :label="$order->paymentLabel()" />
@@ -20,7 +20,9 @@
     {{-- Menu aksi kontekstual --}}
     <div class="mb-6 flex flex-wrap gap-2">
         <a href="{{ route('admin.designs.index', $order) }}" class="btn-secondary btn-sm">Kerja Desain</a>
-        <a href="{{ route('admin.appointments.show', $order) }}" class="btn-secondary btn-sm">Appointment & Deal</a>
+        @if ($order->sudahAccDesain() && ! $order->sudahDeal())
+            <a href="{{ route('admin.deals.show', $order) }}" class="btn-primary btn-sm">Catat Deal</a>
+        @endif
         @if ($order->sudahDeal())
             <a href="{{ route('admin.order-materials.index', $order) }}" class="btn-secondary btn-sm">Kebutuhan Bahan</a>
             <a href="{{ route('admin.damage.index', $order) }}" class="btn-secondary btn-sm">Bahan Rusak</a>
@@ -71,13 +73,14 @@
                     <x-slot name="title">Kebutuhan Bahan</x-slot>
                     <div class="overflow-x-auto">
                         <table class="tbl">
-                            <thead><tr><th>Bahan</th><th>Merek</th><th>Jumlah</th><th>Sumber</th><th>Status</th></tr></thead>
+                            <thead><tr><th>Bahan</th><th>Merek</th><th>Kebutuhan</th><th>Dibeli</th><th>Sumber</th><th>Status</th></tr></thead>
                             <tbody>
                             @foreach ($order->materials as $m)
                                 <tr>
                                     <td class="font-medium text-brand-ink">{{ $m->nama_bahan }}<span class="block text-xs font-normal text-slate-500">{{ $m->kategoriLabel() }}</span></td>
                                     <td>{{ $m->merek_bahan ?? '-' }}</td>
-                                    <td>{{ $m->jumlah_kebutuhan }}</td>
+                                    <td>{{ $m->jumlah_kebutuhan + 0 }} {{ $m->satuan }}</td>
+                                    <td>{{ $m->sumber_bahan === 'belanja_konveksi' ? ($m->jumlah_dibeli + 0).' '.$m->satuan : '-' }}</td>
                                     <td>{{ $m->sumberLabel() }}</td>
                                     <td><x-status-badge group="pengadaan" :value="$m->status_pengadaan" :label="$m->statusLabel()" /></td>
                                 </tr>

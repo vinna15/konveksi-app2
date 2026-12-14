@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignId('order_id')->constrained('orders')->cascadeOnDelete();
             $table->enum('jenis_pembayaran', ['dp', 'termin_tambahan', 'pelunasan']);
             $table->decimal('nominal_bayar', 12, 2);
-            $table->enum('metode_bayar', ['transfer_bank', 'tunai', 'qris']);
+            $table->enum('metode_bayar', ['transfer_bank', 'tunai']);
             $table->string('bukti_transfer', 255)->nullable();
             $table->dateTime('tanggal_bayar');
             $table->enum('status_verifikasi', ['menunggu_cek', 'valid', 'ditolak'])->default('menunggu_cek');
